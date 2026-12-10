@@ -1,0 +1,25 @@
+{
+  "packageId": "com.example.moongazer.mobile",
+  "host": "REPLACE_WITH_YOUR_DOMAIN",
+  "name": "望月 · 手机祈愿簿",
+  "launcherName": "望月祈愿簿",
+  "display": "standalone",
+  "orientation": "portrait",
+  "themeColor": "#0f1117",
+  "backgroundColor": "#0f1117",
+  "startUrl": "/index.html",
+  "iconUrl": "https://REPLACE_WITH_YOUR_DOMAIN/icons/icon-512.png",
+  "maskableIconUrl": "https://REPLACE_WITH_YOUR_DOMAIN/icons/icon-maskable-512.png",
+  "webManifestUrl": "https://REPLACE_WITH_YOUR_DOMAIN/manifest.webmanifest",
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "mg"
+  },
+  "appVersion": "1",
+  "appVersionName": "1.0",
+  "appVersionCode": 1,
+  "fallbackType": "customtabs",
+  "features": {},
+  "fingerprints": [],
+  "minSdkVersion": 23
+}

@@ -1,0 +1,40 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.example.moongazer'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.example.moongazer"
+        minSdk 23
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+
+    // 网页直接打进 APK，不依赖任何线上托管
+    sourceSets {
+        main {
+            assets.srcDirs = ['src/main/assets']
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // 不配置 signingConfig：CI 产出 app-release-unsigned.apk，
+            // 再由 zipalign + apksigner 用仓库 Secrets 里的 keystore 签名
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // 刻意零第三方依赖：只用系统 WebView / ContentResolver / DownloadManager
+}

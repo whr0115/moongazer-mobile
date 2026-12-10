@@ -1,0 +1,32 @@
+# 签名密钥与凭据 —— 绝不入库
+*.keystore
+*.jks
+*.base64.txt
+keystore.base64.txt
+local.properties
+.env
+.env.*
+
+# Android 构建产物
+android-native/app/build/
+android-native/build/
+android-native/.gradle/
+android-native/local.properties
+android-native/*.apk
+android-native/app-release-*.apk
+*.apk
+*.aab
+
+# TWA / Bubblewrap 生成物
+android/app/
+android/*.apk
+android/*.aab
+android/fingerprint.txt
+android/assetlinks.json
+
+# Python / 编辑器
+__pycache__/
+*.pyc
+.DS_Store
+.idea/
+*.swp
