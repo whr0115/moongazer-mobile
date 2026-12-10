@@ -3,11 +3,11 @@ name: 构建原生 APK（可接住下载文件）
 # 推荐用这个工作流。与 build-apk.yml（TWA 外壳）的区别：
 # 原生版把网页打进 APK，带 WebView + 下载拦截 + 文件接收，不需要 https 托管 / assetlinks。
 #
-# 前置 Secrets（Settings → Secrets and variables → Actions）：
-#   KEYSTORE_BASE64     本地 keytool 生成的 keystore，base64 单行
-#   KEYSTORE_PASSWORD   storepass
-#   KEY_PASSWORD        keypass
-#   APP_ID              可选，自定义包名；不填则用 com.example.moongazer
+# 签名两种模式：
+#   A 正式：配置 3 个 Secrets（KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_PASSWORD）
+#           + 可选 APP_ID，签名稳定，可覆盖安装、可上架。
+#   B 临时：未配置 Secrets 时 CI 自动生成一个一次性 keystore，
+#           只为让大家能立刻装到手机上试；每次构建签名不同，覆盖安装会失败。
 on:
   workflow_dispatch:
     inputs:
@@ -17,6 +17,10 @@ on:
       version_code:
         description: "版本号（整数，每次 +1）"
         default: "1"
+  # 备用触发通道：改一下 ci-trigger.txt 并 push 即可再跑一次
+  push:
+    paths:
+      - 'ci-trigger.txt'
 
 jobs:
   build:
@@ -41,12 +45,28 @@ jobs:
           sdkmanager --install "platforms;android-34" "build-tools;34.0.0" > /dev/null
           yes | sdkmanager --licenses > /dev/null || true
 
-      - name: 校验 Secrets
+      - name: 准备签名配置
         run: |
-          test -n "$KEYSTORE_BASE64"     || { echo "::error::缺少 KEYSTORE_BASE64"; exit 1; }
-          test -n "$KEYSTORE_PASSWORD"   || { echo "::error::缺少 KEYSTORE_PASSWORD"; exit 1; }
-          test -n "$KEY_PASSWORD"        || { echo "::error::缺少 KEY_PASSWORD"; exit 1; }
-          echo "Secrets 齐备"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "::notice::使用仓库 Secrets 中的正式签名密钥"
+            echo "MG_SIGN_MODE=secret" >> "$GITHUB_ENV"
+          else
+            echo "::warning::未配置签名 Secrets，改用 CI 临时密钥（仅侧载测试，每次签名不同）"
+            echo "MG_SIGN_MODE=temp" >> "$GITHUB_ENV"
+            KEYSTORE_PASSWORD="mg-ci-temp-2026"
+            KEY_PASSWORD="mg-ci-temp-2026"
+          fi
+          {
+            echo "KEYSTORE_PASSWORD<<MGEOF"
+            printf '%s' "$KEYSTORE_PASSWORD"
+            echo
+            echo "MGEOF"
+            echo "KEY_PASSWORD<<MGEOF"
+            printf '%s' "$KEY_PASSWORD"
+            echo
+            echo "MGEOF"
+          } >> "$GITHUB_ENV"
+          echo "签名模式: ${MG_SIGN_MODE:-<将在下一步生效>}"
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -64,7 +84,6 @@ jobs:
       - name: 注入包名与版本号
         run: |
           G=android-native/app/build.gradle
-          M=android-native/app/src/main/AndroidManifest.xml
           APP_ID="${{ secrets.APP_ID }}"
           if [ -n "$APP_ID" ]; then
             # 只改 applicationId，保留 namespace / Java package 一致，
@@ -74,25 +93,31 @@ jobs:
           else
             echo "包名: com.example.moongazer（建议配 APP_ID 换成自己的）"
           fi
-          VN="${{ github.event.inputs.version_name }}"
-          VC="${{ github.event.inputs.version_code }}"
+          VN="${{ github.event.inputs.version_name || '1.0' }}"
+          VC="${{ github.event.inputs.version_code || '1' }}"
           sed -i "s#versionCode 1#versionCode ${VC}#; s#versionName \"1.0\"#versionName \"${VN}\"#" "$G"
           grep -E 'applicationId|namespace|versionCode|versionName' "$G"
+
+      - name: 准备 keystore
+        working-directory: android-native
+        run: |
+          if [ "$MG_SIGN_MODE" = "temp" ]; then
+            keytool -genkeypair -v -keystore android.keystore -alias mg \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" \
+              -dname "CN=Moongazer CI, O=CI, C=CN"
+          else
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > android.keystore
+          fi
+          keytool -list -keystore android.keystore -alias mg \
+            -storepass "$KEYSTORE_PASSWORD" > /dev/null
+          echo "keystore 校验通过（模式: $MG_SIGN_MODE）"
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
 
       - name: 编译 Release（未签名）
         working-directory: android-native
         run: gradle assembleRelease --no-daemon --stacktrace
-
-      - name: 还原签名密钥
-        working-directory: android-native
-        run: |
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android.keystore
-          keytool -list -keystore android.keystore -alias mg \
-            -storepass "$KEYSTORE_PASSWORD" > /dev/null
-          echo "keystore 校验通过"
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
 
       - name: 对齐并签名
         working-directory: android-native
@@ -104,21 +129,21 @@ jobs:
           "$BT/apksigner" sign \
             --ks android.keystore --ks-key-alias mg \
             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
-            --out 望月祈愿簿.apk app-release-aligned.apk
-          "$BT/apksigner" verify 望月祈愿簿.apk
+            --out moongazer-mobile.apk app-release-aligned.apk
+          "$BT/apksigner" verify moongazer-mobile.apk
           keytool -list -v -keystore android.keystore -alias mg \
             -storepass "$KEYSTORE_PASSWORD" | grep -i 'SHA256:' | head -1 \
             | awk '{print $2}' > fingerprint.txt
-          echo "APK 大小: $(du -h 望月祈愿簿.apk | cut -f1)  SHA256: $(cat fingerprint.txt)"
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          echo "APK 大小: $(du -h moongazer-mobile.apk | cut -f1)  SHA256: $(cat fingerprint.txt)"
+          if [ "$MG_SIGN_MODE" = "temp" ]; then
+            echo "::warning::本次为临时签名。要固定签名 / 覆盖安装，请在仓库配置 KEYSTORE_BASE64、KEYSTORE_PASSWORD、KEY_PASSWORD 三个 Secrets。"
+          fi
 
       - name: 上传产物
         uses: actions/upload-artifact@v4
         with:
           name: 望月祈愿簿-原生APK
           path: |
-            android-native/望月祈愿簿.apk
+            android-native/moongazer-mobile.apk
             android-native/fingerprint.txt
           if-no-files-found: error
