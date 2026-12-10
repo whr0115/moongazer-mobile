@@ -8,3 +8,4 @@ CI 触发标记
 第 2 次触发：修掉 setup-android，改用 runner 预装 SDK。
 第 3 次触发：构建成功后自动发布 Release，便于直接下载 APK。
 第 4 次触发：CI 同步 APK 到 dist/，提供 raw 直链。
+第 5 次触发：修掉大 base64 环境变量超限。

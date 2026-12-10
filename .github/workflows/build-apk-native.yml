@@ -181,22 +181,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APK=android-native/moongazer-mobile.apk
-          B64=$(base64 -w0 "$APK")
           ENDPOINT="https://api.github.com/repos/${GITHUB_REPOSITORY}/contents/dist/moongazer-mobile.apk"
-          SHA=$(curl -sS --max-time 25 -H "Authorization: Bearer $GH_TOKEN" \
-                -H 'Accept: application/vnd.github+json' "$ENDPOINT?ref=main" \
-                | python3 -c "import sys,json;print(json.load(sys.stdin).get('sha','') or '')" 2>/dev/null || true)
-          export B64 SHA
+          # 先查已有文件的 sha（存在时需要带上才能覆盖）
+          curl -sS --max-time 25 -H "Authorization: Bearer $GH_TOKEN" \
+            -H 'Accept: application/vnd.github+json' "$ENDPOINT?ref=main" \
+            -o /tmp/mg-existing.json
+          # 大文件不要塞进环境变量（execve 单参数上限约 128KB），直接在 Python 里读 APK 并编码
           python3 - <<'PY' > /tmp/mg-upload.json
-          import json, os
+          import json, base64, os
+          existing = json.load(open('/tmp/mg-existing.json'))
+          sha = existing.get('sha') if isinstance(existing, dict) else None
+          apk = open('android-native/moongazer-mobile.apk', 'rb').read()
           body = {
               "message": "CI: 同步 APK 产物 (run #%s)" % os.environ.get("GITHUB_RUN_NUMBER", ""),
-              "content": os.environ["B64"],
+              "content": base64.b64encode(apk).decode(),
               "branch": "main",
           }
-          if os.environ.get("SHA"):
-              body["sha"] = os.environ["SHA"]
+          if sha:
+              body["sha"] = sha
           print(json.dumps(body))
           PY
           curl -sS --max-time 40 -X PUT \
@@ -204,7 +206,13 @@ jobs:
             -H 'Accept: application/vnd.github+json' \
             -H 'Content-Type: application/json' \
             --data-binary @/tmp/mg-upload.json "$ENDPOINT" \
-            | python3 -c "import sys,json;d=json.load(sys.stdin);c=d.get('content') or {};print('uploaded:',c.get('path','?'),'| sha:',c.get('sha','?'),'| message:',d.get('message',''))"
+            -o /tmp/mg-result.json
+          python3 -c "
+          import json
+          d = json.load(open('/tmp/mg-result.json'))
+          c = d.get('content') or {}
+          print('uploaded:', c.get('path','?'), '| sha:', c.get('sha','?'), '| message:', d.get('message',''))
+          "
           echo "直链: https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/dist/moongazer-mobile.apk"
 
       # 顺手发一个 Release，手机浏览器可直接点开下载，不用进 Actions 翻 artifact
