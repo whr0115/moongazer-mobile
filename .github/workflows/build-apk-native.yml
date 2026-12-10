@@ -34,16 +34,43 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
-
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: 8.7
 
-      - name: 安装 Android SDK 组件
+      # 直接用 GitHub-hosted runner 预装的 Android SDK，不额外下载 cmdline-tools
+      - name: 定位 Android SDK
         run: |
-          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" > /dev/null
-          yes | sdkmanager --licenses > /dev/null || true
+          SDK=""
+          for CAND in "$ANDROID_HOME" "$ANDROID_SDK_ROOT" /usr/local/lib/android/sdk /opt/android-sdk; do
+            if [ -n "$CAND" ] && [ -d "$CAND/platforms" ]; then SDK="$CAND"; break; fi
+          done
+          if [ -z "$SDK" ]; then
+            echo "::error::runner 上找不到 Android SDK"
+            ls -la /usr/local/lib/android 2>/dev/null || true
+            exit 1
+          fi
+          echo "SDK: $SDK"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "platforms:"; ls "$SDK/platforms" | sort -V | tail -6
+          echo "build-tools:"; ls "$SDK/build-tools" | sort -V | tail -6
+
+      - name: 选择 SDK 组件
+        run: |
+          if [ -d "$ANDROID_HOME/platforms/android-34" ]; then
+            SP=34
+          else
+            SP=$(ls "$ANDROID_HOME/platforms" | sed 's/android-//' | sort -V | tail -1)
+          fi
+          SB=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          echo "compileSdk: $SP  |  build-tools: $SB"
+          test -x "$ANDROID_HOME/build-tools/$SB/zipalign" || { echo "::error::缺 zipalign"; exit 1; }
+          test -x "$ANDROID_HOME/build-tools/$SB/apksigner" || { echo "::error::缺 apksigner"; exit 1; }
+          echo "MG_SDK_PLATFORM=$SP" >> "$GITHUB_ENV"
+          echo "MG_SDK_BUILDTOOLS=$SB" >> "$GITHUB_ENV"
 
       - name: 准备签名配置
         run: |
@@ -66,7 +93,6 @@ jobs:
             echo
             echo "MGEOF"
           } >> "$GITHUB_ENV"
-          echo "签名模式: ${MG_SIGN_MODE:-<将在下一步生效>}"
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -79,15 +105,12 @@ jobs:
           cp index.html core.js app.js styles.css manifest.webmanifest sw.js "$W/"
           cp icons/*.png "$W/icons/"
           echo "assets 文件数: $(find "$W" -type f | wc -l)"
-          # 网页在 file:// 下运行，Service Worker 会自动跳过注册，无需改代码
 
-      - name: 注入包名与版本号
+      - name: 注入包名、版本号与 SDK 版本
         run: |
           G=android-native/app/build.gradle
           APP_ID="${{ secrets.APP_ID }}"
           if [ -n "$APP_ID" ]; then
-            # 只改 applicationId，保留 namespace / Java package 一致，
-            # 否则 Manifest 里的 .MainActivity 相对类名会解析不到
             sed -i "s#applicationId \"com.example.moongazer\"#applicationId \"${APP_ID}\"#" "$G"
             echo "包名: $APP_ID"
           else
@@ -96,7 +119,8 @@ jobs:
           VN="${{ github.event.inputs.version_name || '1.0' }}"
           VC="${{ github.event.inputs.version_code || '1' }}"
           sed -i "s#versionCode 1#versionCode ${VC}#; s#versionName \"1.0\"#versionName \"${VN}\"#" "$G"
-          grep -E 'applicationId|namespace|versionCode|versionName' "$G"
+          sed -i "s#compileSdk 34#compileSdk ${MG_SDK_PLATFORM}#; s#targetSdk 34#targetSdk ${MG_SDK_PLATFORM}#" "$G"
+          grep -E 'applicationId|namespace|compileSdk|targetSdk|versionCode|versionName' "$G"
 
       - name: 准备 keystore
         working-directory: android-native
@@ -122,7 +146,7 @@ jobs:
       - name: 对齐并签名
         working-directory: android-native
         run: |
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          BT="$ANDROID_HOME/build-tools/$MG_SDK_BUILDTOOLS"
           IN=app/build/outputs/apk/release/app-release-unsigned.apk
           test -f "$IN" || { echo "::error::未找到未签名 APK"; find . -name '*.apk'; exit 1; }
           "$BT/zipalign" -p -f 4 "$IN" app-release-aligned.apk

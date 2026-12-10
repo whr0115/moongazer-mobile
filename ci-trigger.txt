@@ -5,3 +5,4 @@ CI 触发标记
 也可以直接在 Actions 页面点 Run workflow。
 
 第 1 次触发：2026-12-10 首次出包。
+第 2 次触发：修掉 setup-android，改用 runner 预装 SDK。
