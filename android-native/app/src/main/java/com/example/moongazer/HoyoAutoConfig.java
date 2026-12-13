@@ -5,7 +5,10 @@ import android.webkit.CookieManager;
 
 import org.json.JSONObject;
 
+import java.io.BufferedInputStream;
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -16,7 +19,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
 
 /**
  * 通过 Shizuku 的 shell 身份，把同步页上原本要手填的参数自动取出来。
@@ -54,44 +57,61 @@ final class HoyoAutoConfig {
     }
 
     private void work() {
+        String step = "读取登录态";
+        final List<String> problems = new ArrayList<>();
         try {
             readCookieAndFp();
+
+            step = "读取米游社客户端版本";
             p("读取米游社客户端版本…");
             ShizukuShell.ResultHolder vh = new ShizukuShell.ResultHolder();
             syncRun(vh, "dumpsys", "package", HoyoConfig.MYS_PACKAGE);
             version = pickVersion(vh.out);
+            if (vh.err != null) problems.add("version：" + vh.err);
+            else if (version.isEmpty()) problems.add("version：dumpsys 里没有 versionName（米游社可能未安装）");
 
+            step = "定位米游社安装包";
             p("定位米游社安装包…");
             ShizukuShell.ResultHolder ph = new ShizukuShell.ResultHolder();
             syncRun(ph, "pm", "path", HoyoConfig.MYS_PACKAGE);
             apkPath = pickApkPath(ph.out);
+            if (ph.err != null) problems.add("pm path：" + ph.err);
             if (apkPath.isEmpty()) {
-                finish("没找到米游社安装包（未安装米游社 App）；版本/指纹已自动填好，salt 仍需手动填。");
+                finish("没找到米游社 APK，扫不了 salt。"
+                        + "确认手机上装了米游社 App；或直接用「📡 抓抽卡链接取全量记录」，那条不需要 salt。", problems);
                 return;
             }
 
-            p("扫描安装包内的 DS 签名常量…");
-            byte[] apk = readApk(apkPath);
-            if (apk == null || apk.length == 0) { finish("安装包读不出来，只填好了版本与指纹。"); return; }
-            candidates.addAll(saltCandidates(apk));
-            if (candidates.isEmpty()) { finish("安装包里没扫到候选 salt，只填好了版本与指纹。"); return; }
+            step = "扫描安装包内的 DS 签名常量";
+            p("扫描安装包内的 DS 签名常量（不落临时文件）…");
+            candidates.addAll(scanApk(apkPath));
+            if (candidates.isEmpty()) {
+                finish("安装包里没扫到 32 位候选 salt（客户端可能加固或改了存放方式）。"
+                        + "不想折腾参数就用「📡 抓抽卡链接取全量记录」。", problems);
+                return;
+            }
 
             // 有登录态就逐个实测，挑出真的能过签名的那个
             if (hasLoginCookie(cookie)) {
+                step = "实测验证候选 salt";
                 p("用真实请求验证 " + candidates.size() + " 个候选…");
                 String hit = verifySalt();
-                if (hit != null) candidates.clear();
-                candidates.add(0, hit == null ? candidates.get(0) : hit);
-                finish(hit != null ? "已实测验证 salt ✅" : "候选已自动填入，但实测没通过，先确认米游社已登录。");
+                if (hit != null) { candidates.clear(); candidates.add(hit); }
+                finish(hit != null ? "已实测验证 salt ✅"
+                        : "候选已自动填入，但实测没通过：确认米游社已登录、且版本与 salt 对应。", problems);
             } else {
-                finish("已自动填入首个候选 salt；登录米游社后会自动实测校正。");
+                finish("已自动填入首个候选 salt；登录米游社后会自动实测校正。", problems);
             }
         } catch (Throwable t) {
-            cb.onError("自动获取失败：" + (t.getMessage() == null ? t.toString() : t.getMessage()));
+            String m = t.getMessage() == null ? t.toString() : t.getMessage();
+            if (m.length() > 220) m = m.substring(0, 220);
+            cb.onError("自动获取失败（" + step + "）：" + m
+                    + "\n\n排查：Shizuku 是否已启动并授权、米游社 App 是否已装、开发者选项「USB 调试（安全设置）」是否开启。"
+                    + "\n不想折腾参数：直接用「📡 抓抽卡链接取全量记录」，三游戏都不需要 salt / Cookie / 指纹。");
         }
     }
 
-    private void finish(String note) {
+    private void finish(String note, List<String> problems) {
         String salt = candidates.isEmpty() ? HoyoConfig.salt(ctx) : candidates.get(0);
         if (version.isEmpty()) version = HoyoConfig.appVersion(ctx);
         if (fp.isEmpty()) fp = HoyoConfig.deviceFp(ctx);
@@ -102,6 +122,7 @@ final class HoyoAutoConfig {
                 + " · device_fp=" + (fp.isEmpty() ? "未取到" : fp)
                 + " · salt=" + (salt.isEmpty() ? "未取到" : "已填")
                 + "\n" + note;
+        if (!problems.isEmpty()) summary += "\n\n各步提示：\n· " + String.join("\n· ", problems);
         if (!miss.isEmpty()) summary += "\n\n仍缺：\n" + miss.trim();
         cb.onDone(summary, salt, version, fp, cookie);
     }
@@ -144,23 +165,18 @@ final class HoyoAutoConfig {
             if (h.out == null && h.err == null) {
                 try { lock.wait(25000); } catch (InterruptedException ignored) {}
             }
+            if (h.out == null && h.err == null) h.err = "shell 超时（25 秒无输出）";
         }
     }
 
-    private byte[] readApk(String path) {
-        final Object lock = new Object();
-        final byte[][] box = new byte[1][];
-        final String[] err = new String[1];
-        ShizukuShell.runBinary(new ShizukuShell.BinaryResult() {
-            @Override public void onOk(byte[] d) { synchronized (lock) { box[0] = d; lock.notifyAll(); } }
-            @Override public void onFail(String m) { synchronized (lock) { err[0] = m; lock.notifyAll(); } }
-        }, "cat", path);
-        synchronized (lock) {
-            if (box[0] == null && err[0] == null) {
-                try { lock.wait(65000); } catch (InterruptedException ignored) {}
-            }
+    /** 借 shell 以流的方式读 APK，边读边解压 dex 扫候选；不落临时文件、不整体缓存 */
+    private List<String> scanApk(String path) throws Exception {
+        final Process proc = ShizukuShell.openProcess("cat", path);
+        try {
+            return saltCandidates(new BufferedInputStream(proc.getInputStream(), 65536));
+        } finally {
+            try { proc.destroy(); } catch (Throwable ignored) {}
         }
-        return box[0];
     }
 
     static String pickVersion(String dump) {
@@ -171,56 +187,63 @@ final class HoyoAutoConfig {
 
     static String pickApkPath(String out) {
         if (out == null) return "";
+        String fallback = "";
         for (String line : out.split("\\r?\\n")) {
             String s = line.trim().replaceFirst("^package:", "");
-            if (s.endsWith("base.apk")) return s;
+            if (!s.endsWith(".apk")) continue;
+            if (s.endsWith("base.apk")) return s;      // dex 通常在 base.apk
+            if (fallback.isEmpty()) fallback = s;      // split apk 也别空手而归
         }
-        return "";
+        return fallback;
     }
 
     /**
-     * 从 APK 的 dex 字节里扫 [A-Za-z0-9]{32} 候选。
-     * 不解析 dex 结构（太重），只做启发式：排除全数字、要求大小写混合，
-     * 再用真实请求去定夺 —— 误判顶多多试几次，不会写错参数。
+     * 从 APK 里解压 classes*.dex，流式扫 [A-Za-z0-9]{32} 候选。
+     * APK 中 dex 是 deflate 压缩的，直接扫原始字节什么都扫不到，必须先解压。
+     * 不解析 dex 结构，只做启发式：要求大小写 + 数字混合，再用真实请求定夺。
      */
-    static List<String> saltCandidates(byte[] apk) throws Exception {
-        java.io.File tmp = java.io.File.createTempFile("mg-apk", ".apk");
+    static List<String> saltCandidates(InputStream raw) throws Exception {
+        Set<String> out = new LinkedHashSet<>();
+        ZipInputStream zis = new ZipInputStream(raw);
         try {
-            java.io.FileOutputStream fo = new java.io.FileOutputStream(tmp);
-            fo.write(apk); fo.close();
-            Set<String> out = new LinkedHashSet<>();
-            try (ZipFile zip = new ZipFile(tmp)) {
-                java.util.Enumeration<? extends ZipEntry> en = zip.entries();
-                while (en.hasMoreElements()) {
-                    ZipEntry e = en.nextElement();
-                    String n = e.getName();
-                    if (!n.startsWith("classes") || !n.endsWith(".dex")) continue;
-                    java.io.InputStream in = zip.getInputStream(e);
-                    java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
-                    byte[] b = new byte[65536]; int k;
-                    while ((k = in.read(b)) > 0) bo.write(b, 0, k);
-                    in.close();
-                    scan(bo.toByteArray(), out);
-                    if (out.size() >= 80) break;
-                }
+            ZipEntry e;
+            while ((e = zis.getNextEntry()) != null) {
+                String n = e.getName();
+                if (n.startsWith("classes") && n.endsWith(".dex")) scanStream(zis, out);
+                zis.closeEntry();
+                if (out.size() >= 80) break;
             }
-            List<String> list = new ArrayList<>(out);
-            list.sort((a, b) -> Integer.compare(score(b), score(a)));
-            return list.subList(0, Math.min(40, list.size()));
-        } finally { tmp.delete(); }
+        } finally { try { zis.close(); } catch (Exception ignored) {} }
+        List<String> list = new ArrayList<>(out);
+        list.sort((a, b) -> Integer.compare(score(b), score(a)));
+        return list.subList(0, Math.min(40, list.size()));
     }
 
-    private static void scan(byte[] dex, Set<String> out) {
-        int run = 0;
-        for (int i = 0; i <= dex.length; i++) {
-            boolean ok = i < dex.length && ((dex[i] >= 'a' && dex[i] <= 'z')
-                    || (dex[i] >= 'A' && dex[i] <= 'Z') || (dex[i] >= '0' && dex[i] <= '9'));
-            if (ok) { run++; continue; }
-            if (run == 32) {
-                String s = new String(dex, i - run, run, java.nio.charset.StandardCharsets.US_ASCII);
-                if (s.matches(".*[a-z].*") && s.matches(".*[A-Z].*") && s.matches(".*[0-9].*")) out.add(s);
+    /** 兼容字节数组入口（本地自测用） */
+    static List<String> saltCandidates(byte[] apk) throws Exception {
+        return saltCandidates(new ByteArrayInputStream(apk));
+    }
+
+    private static void scanStream(InputStream in, Set<String> out) throws Exception {
+        StringBuilder run = new StringBuilder();
+        byte[] b = new byte[65536];
+        int k;
+        while ((k = in.read(b)) > 0) {
+            for (int i = 0; i < k; i++) {
+                int c = b[i] & 0xff;
+                boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+                if (ok) {
+                    if (run.length() <= 40) run.append((char) c);
+                    else run.setLength(41);       // 超长串标记，避免误判成 32
+                } else {
+                    if (run.length() == 32) {
+                        String v = run.toString();
+                        if (v.matches(".*[a-z].*") && v.matches(".*[A-Z].*") && v.matches(".*[0-9].*")) out.add(v);
+                    }
+                    run.setLength(0);
+                }
+                if (out.size() >= 80) return;
             }
-            run = 0;
         }
     }
 

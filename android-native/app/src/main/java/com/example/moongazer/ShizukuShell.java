@@ -95,6 +95,16 @@ final class ShizukuShell {
         return sb.toString();
     }
 
+    /**
+     * 拿一条 shell 命令的字节流，供调用方流式消费。
+     * 读整个米游社 APK（上百 MB）不能一次性塞进 byte[]，会 OOM / 超时；
+     * 用流边读边解压 dex，内存恒定在几 MB。调用方在后台线程使用，用完 destroy 进程。
+     */
+    static Process openProcess(final String... cmd) {
+        try { return Shizuku.newProcess(cmd, null, null); }
+        catch (Throwable t) { throw new RuntimeException("shell 启动失败：" + shortMsg(t)); }
+    }
+
     private static String shortMsg(Throwable t) {
         String s = t.getMessage() == null ? t.toString() : t.getMessage();
         return s.length() > 200 ? s.substring(0, 200) : s;
