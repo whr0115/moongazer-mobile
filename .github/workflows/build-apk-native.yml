@@ -150,7 +150,9 @@ jobs:
 
       - name: 编译 Release（未签名）
         working-directory: android-native
-        run: gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-build.log
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-build.log
 
       - name: 对齐并签名
         working-directory: android-native
