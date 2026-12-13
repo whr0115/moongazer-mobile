@@ -172,6 +172,10 @@ jobs:
             -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | grep -i -m1 'SHA256:' | awk '{print $2}')
           printf '%s\n' "$FP" > fingerprint.txt
           echo "签名完成，指纹: $FP"
+          echo "APK 大小: $(du -h moongazer-mobile.apk | cut -f1)  SHA256: $(cat fingerprint.txt)"
+          if [ "$MG_SIGN_MODE" = "temp" ]; then
+            echo "::warning::本次为临时签名。要固定签名 / 覆盖安装，请在仓库配置 KEYSTORE_BASE64、KEYSTORE_PASSWORD、KEY_PASSWORD 三个 Secrets。"
+          fi
 
       # 任一步失败时把日志放回仓库，方便直接定位（push dist/ 不会再触发本工作流）
       - name: 失败时保存构建日志
@@ -179,18 +183,14 @@ jobs:
         working-directory: android-native
         run: |
           mkdir -p ../dist
-          cp /tmp/gradle-build.log "../dist/ci-build-${GITHUB_RUN_NUMBER}.log" 2>/dev/null || true
-          cp /tmp/sign.log "../dist/ci-sign-${GITHUB_RUN_NUMBER}.log" 2>/dev/null || true
+          cp /tmp/gradle-build.log ../dist/ci-build.log 2>/dev/null || true
+          cp /tmp/sign.log ../dist/ci-sign.log 2>/dev/null || true
           cd ..
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add "dist/ci-build-${GITHUB_RUN_NUMBER}.log" "dist/ci-sign-${GITHUB_RUN_NUMBER}.log" || true
+          git add dist/ci-build.log dist/ci-sign.log || true
           git commit -m "CI 构建日志（失败）" || true
-          git push || true
-          echo "APK 大小: $(du -h moongazer-mobile.apk | cut -f1)  SHA256: $(cat fingerprint.txt)"
-          if [ "$MG_SIGN_MODE" = "temp" ]; then
-            echo "::warning::本次为临时签名。要固定签名 / 覆盖安装，请在仓库配置 KEYSTORE_BASE64、KEYSTORE_PASSWORD、KEY_PASSWORD 三个 Secrets。"
-          fi
+          git push origin HEAD:main || true
 
       - name: 上传产物
         uses: actions/upload-artifact@v4
