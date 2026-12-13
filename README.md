@@ -1,77 +1,40 @@
 # 望月 · 手机祈愿簿（Android 12 / MIUI 14 适配版）
 
-一个**纯本地**的 UIGF / SRGF 祈愿记录查看器，给手机用。导入 JSON 后算总抽数、五星/四星率、各卡池垫数与平均出货、最近五星、月度分布，数据只存在浏览器里，不上传、不联网请求。
+一个**从零独立编写**的安卓抽卡记录查看器：原神 / 星穹铁道 / 绝区零三款游戏，UIGF / SRGF 在本地解析，算总抽数、五星/四星率、各卡池垫数与平均出货、最近五星、月度分布。网页、原生 APK 壳、CI 构建脚本全部自行实现，**不包含任何第三方同类项目的代码**。
 
-> ⚠️ 这不是 moongazer 官方客户端，也不包含它的任何代码。
-> moongazer 是 Windows 上的 Tauri 程序，靠本机权限读取游戏数据自动同步；手机上没有这套环境，所以这里改成**手动导入 UIGF 文件**的路线。它**不会**自动抓 authKey、不会读游戏缓存、不会帮你刷新记录。
-
----
-
-## 文件清单
-
-| 文件 | 用途 |
-| --- | --- |
-| `望月手机祈愿簿-单文件版.html` | **最快上手**：一个文件，手机文件管理器直接打开就能用 |
-| `index.html` + `core.js` / `app.js` / `styles.css` | PWA 完整版主程序 |
-| `manifest.webmanifest` | 安装到桌面的清单（竖屏、深色、独立窗口） |
-| `sw.js` | 离线缓存，首次加载后断网也能打开 |
-| `icons/` | 192 / 512 / maskable 图标，MIUI 桌面不会显示白底方块 |
-| `README.md` | 本文 |
-| `test-core.mjs` | 格式兼容自测（`node test-core.mjs`） |
-| `build-single.py` | 重新生成单文件版（`python3 build-single.py`） |
-| `.github/workflows/build-apk-native.yml` | **推荐**：GitHub Actions 编译原生 WebView APK（能接住下载文件） |
-| `android-native/` | 原生壳工程：WebView + 下载拦截 + 文件接收 + JS 注入 |
-| `android-native/README.md` | 原生壳原理、三条接文件路径、出包步骤 |
-| `.github/workflows/build-apk.yml` | 备选：Bubblewrap 编译 TWA APK |
-| `android/twa-manifest.json` | TWA 壳配置模板（域名/包名用占位符） |
-| `android/README.md` | TWA 方案的 Secrets + CI 出包步骤 |
-| `.well-known/assetlinks.json` | TWA 隐藏地址栏用的域名校验模板 |
-| `.nojekyll` | 让 GitHub Pages 直出 `.well-known/` |
+数据只存在本机：不上传、不经过第三方服务器；需要取数时由用户自己登录官方账号，取到的记录也只留在本机。
 
 ---
 
-## 三种打开方式
+## 打开方式
 
-### 方式 A：单文件版（推荐先试这个，零部署）
+### 主方式：安装 APK
 
-1. 把 `望月手机祈愿簿-单文件版.html` 传到手机（QQ / 微信文件传输助手 / 数据线都行）。
-2. MIUI 文件管理器里点它 → 选择**浏览器**打开（别选「用 WPS 打开」）。
-3. 直接就能导入 JSON 算数据。
+从 [Releases](https://github.com/whr0115/moongazer-mobile/releases/latest) 下载 `moongazer-mobile.apk`，MIUI 14 允许「未知来源」后直接安装。网页已经打进 APK，完全离线，不用托管、不用配域名。
 
-> 单文件版功能完整，只是**不能装到桌面**、没有离线缓存（不过它本来就是一个本地文件，打开文件本身不需要网络）。
+启动后的流程：
 
-### 方式 B：完整 PWA（能装到桌面、能离线）
+1. **全新安装第一次打开** → 直接进 APK 内嵌的记录站，扫码 / 链接导入 → 导出 UIGF JSON。
+2. 导出文件被内嵌页直接拦下，**不落下载目录** → 自动回到祈愿簿并渲染统计。
+3. **第二次及以后打开** → 弹窗问「直接查看 / 去取记录」，选「直接查看」就直接看本机已有数据，选「去取记录」再去取数页。
+4. 从下载通知、文件管理器「分享 → 望月祈愿簿」递文件进来时**不弹窗**，直接渲染；按系统返回键可随时从取数页回来。
 
-PWA 必须跑在 `https://` 或 `localhost` 上，`file://` 装不了。把整个目录传到任意静态托管即可：
+> 每次 CI 构建签名不同（临时签名），覆盖安装会报签名不一致，先卸载旧版；要固定签名在仓库 Secrets 配 `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_PASSWORD`。
 
-- GitHub Pages / Cloudflare Pages / Vercel（把目录原样上传）
-- 或电脑上临时起服务，手机连同一 WiFi 访问：
-  ```bash
-  cd moongazer-mobile
-  python3 -m http.server 8080
-  # 手机访问 http://电脑IP:8080   —— 注意 http 内网地址部分浏览器不给装，
-  # 只用来预览；要安装请用上面的 https 托管
-  ```
+### 备选：PWA / 单文件版
 
-**Android 12 / MIUI 14 安装步骤：**
+不装 APK 也能用同一份网页代码：
 
-1. 用 **Chrome** 打开 https 地址（MIUI 自带浏览器对 PWA 支持参差，优先 Chrome）。
-2. 右上角 `⋮` → **安装应用** / **添加到主屏幕**；页面顶部也会出现「安装」按钮，点它更省事。
-3. 桌面出现「望月祈愿簿」图标，点开是独立窗口，没有浏览器地址栏。
-4. MIUI 14 建议：设置 → 应用设置 → 省电策略 → 把 Chrome 设为**无限制**，避免后台被杀后缓存被清。
-5. 首次联网打开过一次后，飞行模式也能进。
+- **PWA**：整个目录放到 `https://` 静态托管（GitHub Pages / Cloudflare Pages 等），用 **Chrome** 打开 → 右上角 ⋮ → 安装应用。首次联网打开后断网也能看；MIUI 14 建议把 Chrome 省电策略设为「无限制」。
+- **单文件版**：把 `望月手机祈愿簿-单文件版.html` 传到手机，文件管理器点它选**浏览器**打开，零部署直接能用；不能装桌面。
 
-> 如果菜单里没有「安装应用」，一般是地址不是 https、或浏览器太旧；换 Chrome 最新版。
-> 桌面图标长按 → 应用信息，可以像普通 App 一样管理权限和存储。
-
-### 方式 C：只在电脑上预览
-直接双击 `index.html` 也能用（等同方式 A），或跑 `python3 -m http.server`。
+> 单文件版和 PWA 版是两套独立存储，数据不互通，认准一个用；换之前先导出备份。
 
 ---
 
 ## 怎么拿到 UIGF JSON
 
-本工具**只吃不抓**，所以先要有导出文件：
+导入路线**只吃不抓**，所以先要有导出文件（绝区零也可走下面的米游社战绩同步，不必找文件）：
 
 1. 在任意支持 UIGF 导出的祈愿记录工具里导出 `.json`（原神 / 星铁 / 绝区零都行）。
 2. 传到手机；或者直接在手机浏览器里用导出功能，把内容复制下来。
@@ -117,7 +80,7 @@ PWA 必须跑在 `https://` 或 `localhost` 上，`file://` 装不了。把整�
 
 ## 隐私
 
-- 零外部请求：没有 CDN、没有字体外链、没有统计、没有 API 调用。Service Worker 也只缓存同源文件。
+- 网页侧零外部请求：没有 CDN、没有字体外链、没有统计、没有 API 调用。Service Worker 也只缓存同源文件；APK 的战绩同步只请求米哈游官方域名。
 - 数据存在 IndexedDB（兜底 localStorage），只在本浏览器里。
 - 「清空本机记录」会删掉全部记录；建议先导出备份。
 
@@ -125,7 +88,7 @@ PWA 必须跑在 `https://` 或 `localhost` 上，`file://` 装不了。把整�
 
 ## 已知限制
 
-- 不会自动同步、不会抓 authKey、不会读游戏缓存 —— 这是手机端路线和 Windows 端最大的差别。
+- 不会抓 authKey、不会读游戏缓存；「自动取数」走的是登录米游社后调官方战绩接口，不是读本机游戏数据。
 - 不识别具体是哪一期卡池、哪位 UP，除非你手填名称。
 - 导出为 UIGF v4 时，非原神分区按原 `gacha_type` 写回，个别工具可能对 `uigf_gacha_type` 有额外要求。
 - 单文件版与 PWA 版存储互相独立。
@@ -142,7 +105,7 @@ python3 build-single.py   # 改完源码后重新生成单文件版
 
 `core.js` 是无 DOM 依赖的纯逻辑层（`parse` / `analyze` / `exportUigf`），`app.js` 只管界面。想接其它数据源，替换导入层即可，统计层不用动。
 
-## 集成版：非小酋 → 本页 的两步流程
+## 集成版：记录站 → 本页 的两步流程
 
 导入页顶部做了「两步拿到记录」：
 
@@ -155,7 +118,7 @@ python3 build-single.py   # 改完源码后重新生成单文件版
 - 粘贴 JSON 全文
 - **Web Share Target（GET）**：`manifest.webmanifest` 里声明了 `share_target`，Android 分享菜单里选「望月祈愿簿」，会把分享的 `text` / `url` / `title` 拼到 `./index.html?text=...`。页面在 `?text=` 以 `{` 或 `[` 开头时直接解析导入，并清掉 query 防重复；其余内容（包括祈愿链接）只放进粘贴框由用户确认，**绝不自动请求、绝不回传授权链接**。
 
-**必须说清的边界**：两个站点不同源，浏览器不允许我方页面读取非小酋的下载文件、也不允许把对方页面塞进 iframe；非小酋也不会主动回调我们。所以「自动获得下载链接再跳回来」做不到，能做到的是「打开 → 导出 → 切回来 → 自动把接文件的入口递到手边」。另外导出物是 **JSON 文件**，不是「下载链接」；祈愿查询链接含授权信息，不要复制回传、不要发人。
+**必须说清的边界**：两个站点不同源，浏览器不允许我方页面读取记录站的下载文件、也不允许把对方页面塞进 iframe；对方也不会主动回调我们。所以「自动获得下载链接再跳回来」做不到，能做到的是「打开 → 导出 → 切回来 → 自动把接文件的入口递到手边」。另外导出物是 **JSON 文件**，不是「下载链接」；祈愿查询链接含授权信息，不要复制回传、不要发人。
 
 文件形式的分享（`multipart/form-data` POST）需要服务端接收，纯静态托管接不住，所以本版用 GET 文本分享 + 文件选择器覆盖。想让「文件管理器 → 分享 JSON → 直接进 APK」，见 `android/README.md` 末尾的 intent-filter 说明。
 
@@ -231,7 +194,7 @@ python3 build-single.py   # 改完源码后重新生成单文件版
 - **不需要也不应该把 GitHub token 交给任何人**。把本目录 `git init` → push 到你自己的仓库即可；CI 用的是仓库 Secrets（`APP_HOST` / `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_PASSWORD`），构建过程不接触你的账号凭据。
 - 顺序：先把 PWA 部署到 https → 配好 4 个 Secrets → Actions 手动触发 → 下载 `app-release-signed.apk` 和 `assetlinks.json` → 把 assetlinks 放到站点 `/.well-known/` 才会隐藏地址栏。
 - APK 是 TWA 外壳，里面不打包网页；改网页直接 push 静态托管即可，不用重新出包。
-- TWA 方案里点「去非小酋」仍会在 Custom Tab / 外部浏览器打开；原生 APK 方案已改为内嵌。
+- TWA 方案里点「前往记录站取数」仍会在 Custom Tab / 外部浏览器打开；原生 APK 方案已改为内嵌。
 
 ---
 
