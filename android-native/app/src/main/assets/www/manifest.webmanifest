@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "望月 · 手机祈愿簿",
-  "short_name": "望月祈愿簿",
+  "name": "星历",
+  "short_name": "星历",
   "description": "本地查看 UIGF / SRGF 祈愿记录：总抽数、五星保底、垫数、卡池与月度统计。数据不上传。",
   "lang": "zh-CN",
   "dir": "ltr",

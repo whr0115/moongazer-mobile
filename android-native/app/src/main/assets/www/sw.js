@@ -1,4 +1,4 @@
-/* 望月 · 手机祈愿簿 —— 离线缓存
+/* 星历 —— 离线缓存
    仅在 https / localhost 下生效；file:// 打开时 app.js 会自动跳过注册。 */
 var CACHE = 'mg-mobile-v2';
 var ASSETS = [

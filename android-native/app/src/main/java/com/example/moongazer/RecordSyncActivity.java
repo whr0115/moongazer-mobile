@@ -35,6 +35,8 @@ public class RecordSyncActivity extends Activity {
     private Button btnSync, btnAuto, btnAdb, btnGrant;
     private TextView shizukuState;
     private boolean done = false;
+    private String selectedGame = "nap_cn";
+    private final Button[] gameBtns = new Button[3];
     private static final int REQ_SHIZUKU = 2001;
     private final Shizuku.OnRequestPermissionResultListener permListener = (code, result) ->
             runOnUiThread(this::refreshShizuku);
@@ -47,6 +49,17 @@ public class RecordSyncActivity extends Activity {
         loadLogin();
         try { Shizuku.addRequestPermissionResultListener(permListener); } catch (Throwable ignored) {}
         refreshShizuku();
+        refreshGameButtons();
+    }
+
+    private void refreshGameButtons() {
+        String[] biz = {"hk4e_cn", "hkrpg_cn", "nap_cn"};
+        for (int i = 0; i < gameBtns.length; i++) {
+            if (gameBtns[i] == null) continue;
+            boolean on = biz[i].equals(selectedGame);
+            gameBtns[i].setBackgroundColor(on ? 0xFF8EA6FF : 0xFF222736);
+            gameBtns[i].setTextColor(on ? 0xFF101526 : 0xFFEEF1F8);
+        }
     }
 
     @Override protected void onDestroy() {
@@ -148,6 +161,30 @@ public class RecordSyncActivity extends Activity {
         status = label("就绪", 12, 0xFF6FD6A8);
         root.addView(status);
 
+        root.addView(label("米游社一键同步 · 选游戏", 13, 0xFFEEF1F8));
+        LinearLayout grow = new LinearLayout(this);
+        grow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] names = {"原神", "星穹铁道", "绝区零"};
+        for (int i = 0; i < HoyoConfig.MYS_GAMES.length; i++) {
+            Button gb = button(names[i], false);
+            final String biz = HoyoConfig.MYS_GAMES[i][0];
+            gb.setOnClickListener(v -> {
+                selectedGame = biz;
+                refreshGameButtons();
+                setStatus("已选 " + names[java.util.Arrays.asList(
+                        new String[]{"hk4e_cn", "hkrpg_cn", "nap_cn"}).indexOf(biz)], 0xFFA3ACC2);
+            });
+            gameBtns[i] = gb;
+            grow.addView(gb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        root.addView(grow);
+        root.addView(label(
+                "原神：stoken 换 authkey → 官方 getGachaLog 拉全量明细；"
+                + "绝区零：米游社战绩接口拉六频道明细；"
+                + "星穹铁道：官方接口只给五星/垫抽/池统计汇总，无每抽明细，请用记录站或 ADB 取数。"
+                + "不会 ADB 的人继续用内嵌记录站即可，三条路并存。",
+                11, 0xFFA3ACC2));
+
         root.addView(label("登录态 Cookie", 12, 0xFFA3ACC2));
         etCookie = field("stoken=...; ltuid=...; ltoken=...", true);
         root.addView(etCookie);
@@ -187,7 +224,7 @@ public class RecordSyncActivity extends Activity {
             saveConfig();
             setStatus("准备同步…", 0xFFF5C96B);
             btnSync.setEnabled(false);
-            new HoyoRecordSync(this, new HoyoRecordSync.Callback() {
+            new HoyoRecordSync(this, selectedGame, new HoyoRecordSync.Callback() {
                 @Override public void onProgress(String m) { runOnUiThread(() -> setStatus(m, 0xFFF5C96B)); }
                 @Override public void onDone(String json) { runOnUiThread(() -> finishWith(json)); }
                 @Override public void onError(String m) {

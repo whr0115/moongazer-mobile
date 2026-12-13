@@ -81,7 +81,7 @@ final class HoyoGachaFetch {
                 }
                 p("识别到 " + gameBiz + "，开始分页拉记录…");
                 fetchAll();
-                String json = HoyoRecordSync.buildUigf(uid, all);
+                String json = HoyoRecordSync.buildUigf(gameBiz, uid, all);
                 cb.onDone(json, "ADB 取数完成：" + gameBiz + " · " + all.length() + " 条（已去重）");
             } catch (Throwable t) {
                 cb.onError("取数失败：" + msg(t));

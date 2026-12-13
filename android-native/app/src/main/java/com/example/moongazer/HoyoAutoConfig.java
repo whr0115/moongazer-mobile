@@ -238,7 +238,7 @@ final class HoyoAutoConfig {
         for (int i = 0; i < Math.min(candidates.size(), 12); i++) {
             String s = candidates.get(i);
             try {
-                String body = probe(HoyoConfig.URL_ROLES, s);
+                String body = probe(HoyoConfig.URL_ROLES_BASE + "?game_biz=nap_cn", s);
                 JSONObject o = new JSONObject(body);
                 int ret = o.optInt("retcode", -999);
                 if (ret == 0 || ret == 1016) return s;   // 1016=签名已过，只是没绑角色

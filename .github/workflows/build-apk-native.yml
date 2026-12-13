@@ -150,7 +150,21 @@ jobs:
 
       - name: 编译 Release（未签名）
         working-directory: android-native
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-build.log
+
+      # 编译失败时把完整日志放回仓库，方便直接定位（push dist/ 不会再触发本工作流）
+      - name: 失败时保存编译日志
+        if: failure()
+        working-directory: android-native
+        run: |
+          mkdir -p ../dist
+          cp /tmp/gradle-build.log ../dist/ci-build.log || true
+          cd ..
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add dist/ci-build.log || true
+          git commit -m "CI 编译日志（失败）" || true
+          git push || true
 
       - name: 对齐并签名
         working-directory: android-native
@@ -175,7 +189,7 @@ jobs:
       - name: 上传产物
         uses: actions/upload-artifact@v4
         with:
-          name: 望月祈愿簿-原生APK
+          name: 星历-原生APK
           path: |
             android-native/moongazer-mobile.apk
             android-native/fingerprint.txt
@@ -241,6 +255,6 @@ jobs:
           gh release create "$TAG" \
             android-native/moongazer-mobile.apk \
             android-native/fingerprint.txt \
-            --title "望月祈愿簿 APK · 构建 #${GITHUB_RUN_NUMBER}" \
+            --title "星历 APK · 构建 #${GITHUB_RUN_NUMBER}" \
             --notes "$NOTES" \
             || echo "::warning::Release 发布失败，APK 仍可在本次 Actions 的 Artifacts 中下载"

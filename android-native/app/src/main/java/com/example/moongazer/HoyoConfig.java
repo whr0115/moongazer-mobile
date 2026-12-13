@@ -14,8 +14,15 @@ import android.content.SharedPreferences;
 final class HoyoConfig {
     private static final String PREF = "hoyo-config";
 
-    static final String URL_ROLES =
-            "https://api-takumi.mihoyo.com/binding/api/getUserGameRolesByCookie?game_biz=nap_cn";
+    static final String URL_ROLES_BASE =
+            "https://api-takumi.mihoyo.com/binding/api/getUserGameRolesByCookie";
+    /** 通过 SToken 换 Auth Key B（auth_appid=webview_gacha），原神可用 */
+    static final String URL_GEN_AUTHKEY =
+            "https://api-takumi.miyoushe.com/binding/api/genAuthKey";
+    /** 米游社一键同步支持的游戏；星铁官方接口只有汇总，见 HoyoRecordSync */
+    static final String[][] MYS_GAMES = {
+        {"hk4e_cn", "原神"}, {"hkrpg_cn", "星穹铁道"}, {"nap_cn", "绝区零"}
+    };
     static final String URL_GACHA_RECORD =
             "https://api-takumi-record.mihoyo.com/event/game_record_zzz/api/zzz/gacha_record";
     static final String LOGIN_URL =

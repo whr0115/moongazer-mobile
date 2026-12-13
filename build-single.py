@@ -20,6 +20,6 @@ html = html.replace('<script src="core.js"></script>',
                     '<script>window.MG_SINGLE_FILE=true;</script>\n<script>\n' + core + '\n</script>')
 html = html.replace('<script src="app.js"></script>', '<script>\n' + app + '\n</script>')
 
-out = here.parent / '望月手机祈愿簿-单文件版.html'
+out = here.parent / '星历-单文件版.html'
 out.write_text(html, encoding='utf-8')
 print(f'生成 {out.name}  {out.stat().st_size / 1024:.1f} KB')

@@ -8,9 +8,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="望月祈愿簿">
+<meta name="apple-mobile-web-app-title" content="星历">
 <meta name="format-detection" content="telephone=no">
-<title>望月 · 手机祈愿簿</title>
+<title>星历</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -20,9 +20,9 @@
 
 <header class="appbar">
   <div class="logo">🌙</div>
-  <div>
-    <h1>望月 · 手机祈愿簿</h1>
-    <p class="sub">UIGF 本地分析 · 不联网不上传</p>
+  <div class="quote-box" id="quoteBox" title="点一下可查看这句话的出处">
+    <h1 id="quoteText">愿此行，终抵群星。</h1>
+    <p class="sub" id="quoteFrom">崩坏：星穹铁道</p>
   </div>
   <div class="badge" id="badge">未导入</div>
 </header>
@@ -55,7 +55,7 @@
         1 · 冷启动自动进入 APK 内嵌的记录站（也可点上面按钮）<br>
         2 · 扫码或链接导入 → 导出 UIGF JSON（文件，不是链接）<br>
         3 · 导出被直接拦下，不落下载目录，自动回本页渲染<br>
-        4 · 绝区零走导入页「📡 从米游社同步绝区零」，登录米游社即可拉六频道<br>
+        4 · 导入页另有米游社一键（选游戏）与 ADB 取数；星铁仍可用记录站<br>
         5 · 按返回键可随时回祈愿簿；装到桌面后首次加载过，断网也能看<br>
       </div>
       <div class="btn-row" style="margin-top:14px">
@@ -148,7 +148,7 @@
       <div class="step-n">2</div>
       <div class="step-b">
         <b>接住后自动回到本页</b>
-        <div class="tiny">导出的文件被内嵌页直接拦下，不落下载目录；自动返回并渲染统计。也能从下载通知、文件管理器「分享 → 望月祈愿簿」递进来。</div>
+        <div class="tiny">导出的文件被内嵌页直接拦下，不落下载目录；自动返回并渲染统计。也能从下载通知、文件管理器「分享 → 星历」递进来。</div>
       </div>
     </div>
     <div class="warn">⚠️ 祈愿查询链接含授权信息，别复制回传、别发人。我们要的是导出的 <b>JSON 文件</b>，不是那条链接。</div>
@@ -158,16 +158,19 @@
   <div class="card" id="gameGuide">
     <p class="card-title">米家三件套 · 取数路径</p>
     <div class="tiny" style="line-height:1.85">
-      <b>原神 / 星穹铁道</b>：在记录站扫码或链接导入 → 导出 UIGF JSON → APK 直接接住并渲染。<br><br>
-      <b>绝区零</b>：记录站目前只做原神与星铁，<b>不提供绝区零的记录导出</b>，所以那边看不到第三款 —— 不是本工具不会解析。<br>
-      换条路：直接走<b>米游社战绩接口</b>，登录米游社 → 官方接口拉 <b>1/2/3/5/102/103 六频道</b> → 本地组装 UIGF v4 的 <b>nap 分区</b> → 自动接住渲染，不用电脑、不用换第三方站点。<br>
+      <b>① 记录站（最简单，不用 ADB、不用米游社参数）</b>：原神 / 星穹铁道在记录站扫码或链接导入 → 导出 UIGF JSON → APK 直接接住并渲染。这条一直留着。<br><br>
+      <b>② 米游社一键（不装 Shizuku 也能用）</b>：登录米游社后按游戏取数 ——<br>
+      · <b>原神</b>：stoken 换 authkey → 官方 getGachaLog 拉全量明细<br>
+      · <b>绝区零</b>：战绩接口拉 <b>1/2/3/5/102/103 六频道</b>明细<br>
+      · <b>星穹铁道</b>：官方接口只给五星 / 垫抽 / 池统计汇总，<b>没有每抽明细</b>，stoken 换出的 authkey 也不适用 → 仍请用记录站或 ADB<br>
       <span id="syncWrap" style="display:none;margin-top:10px">
-        <button class="btn small primary" id="btnRecordSync">📡 从米游社同步绝区零</button>
+        <button class="btn small primary" id="btnRecordSync">📡 米游社一键同步（选游戏）</button>
       </span>
-      兜底：也可以在电脑用导出工具（zzz-signal-search-export、绝区零工具箱、HoYo.Gacha）生成 nap 分区 JSON，传到手机后从下方「选择 JSON 文件」或系统「分享 → 望月祈愿簿」递进来。<br><br>
+      <b>③ ADB / Shizuku</b>：借 logcat 抓游戏自己生成的 authkey，三游戏都能拉全量明细，不需要米游社 Cookie / DS 参数。<br><br>
+      兜底：也可在电脑用导出工具生成 UIGF v4 JSON，传到手机后从下方「选择 JSON 文件」或系统「分享 → 星历」递进来。<br>
       接进来后按各频道规则分开统计：独家 / 常驻 <b>90 抽</b>，音擎 / 邦布 <b>80 抽</b>，互不共用保底。
     </div>
-    <div class="warn" style="margin-top:10px">⚠️ 战绩接口要米游社登录态与 DS 签名参数，这些随米游社客户端版本变化。HoYoGet 当年停更后失效的就是这一层，不是被专门封杀；参数失效时同步页会明确报错，改参数即可，不必重编译 APK。</div>
+    <div class="warn" style="margin-top:10px">⚠️ 米游社路线要登录态与 DS 签名参数，这些随米游社客户端版本变化。HoYoGet 当年停更后失效的就是这一层，不是被专门封杀；参数失效时同步页会明确报错，点「自动获取参数」即可，不必重编译 APK。</div>
   </div>
 
   <div class="card">
@@ -223,7 +226,7 @@
   <div class="card">
     <p class="card-title">关于</p>
     <div class="tiny">
-      望月祈愿簿，独立编写的米家三件套（原神 / 星穹铁道 / 绝区零）记录查看器。<br>
+      独立编写的米家三件套（原神 / 星穹铁道 / 绝区零）抽卡记录查看器。<br>
       不读游戏缓存、不抓 authKey；抽卡记录只存在本机，不上传、不经过第三方服务器。<br>
       Android 12 / MIUI 14 优先适配；单文件版可直接用文件管理器打开。
     </div>
@@ -232,6 +235,7 @@
   <div class="card">
     <p class="card-title">赞助与致谢</p>
     <div class="tiny">
+      顶栏句子由 <b>一言（hitokoto.cn）</b> 提供，感谢其长期维护的公益语句接口。<br>
       取数能力由 <b>非小酋（feixiaoqiu.com）</b> 提供，感谢其长期维护的查询与导出服务。<br>
       想支持原站，请前往其官网查看赞助方式；本工具与对方无隶属关系，只在本地查看 UIGF 记录。<br><br>
       应用内统一称其为「记录站」，原名仅在此处保留。

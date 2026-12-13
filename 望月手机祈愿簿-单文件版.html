@@ -8,11 +8,11 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="望月祈愿簿">
+<meta name="apple-mobile-web-app-title" content="星历">
 <meta name="format-detection" content="telephone=no">
-<title>望月 · 手机祈愿簿</title>
+<title>星历</title>
 <style>
-/* 望月 · 手机祈愿簿 —— Android 12 / MIUI 14 优先适配
+/* 星历 —— Android 12 / MIUI 14 优先适配
    竖屏单手、深色优先、系统字体、安全区域、48dp 触摸目标、禁下拉回弹 */
 :root {
   color-scheme: dark light;
@@ -339,7 +339,7 @@ label.field { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--
 <header class="appbar">
   <div class="logo">🌙</div>
   <div>
-    <h1>望月 · 手机祈愿簿</h1>
+    <h1>星历</h1>
     <p class="sub">UIGF 本地分析 · 不联网不上传</p>
   </div>
   <div class="badge" id="badge">未导入</div>
@@ -466,7 +466,7 @@ label.field { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--
       <div class="step-n">2</div>
       <div class="step-b">
         <b>接住后自动回到本页</b>
-        <div class="tiny">导出的文件被内嵌页直接拦下，不落下载目录；自动返回并渲染统计。也能从下载通知、文件管理器「分享 → 望月祈愿簿」递进来。</div>
+        <div class="tiny">导出的文件被内嵌页直接拦下，不落下载目录；自动返回并渲染统计。也能从下载通知、文件管理器「分享 → 星历」递进来。</div>
       </div>
     </div>
     <div class="warn">⚠️ 祈愿查询链接含授权信息，别复制回传、别发人。我们要的是导出的 <b>JSON 文件</b>，不是那条链接。</div>
@@ -482,7 +482,7 @@ label.field { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--
       <span id="syncWrap" style="display:none;margin-top:10px">
         <button class="btn small primary" id="btnRecordSync">📡 从米游社同步绝区零</button>
       </span>
-      兜底：也可以在电脑用导出工具（zzz-signal-search-export、绝区零工具箱、HoYo.Gacha）生成 nap 分区 JSON，传到手机后从下方「选择 JSON 文件」或系统「分享 → 望月祈愿簿」递进来。<br><br>
+      兜底：也可以在电脑用导出工具（zzz-signal-search-export、绝区零工具箱、HoYo.Gacha）生成 nap 分区 JSON，传到手机后从下方「选择 JSON 文件」或系统「分享 → 星历」递进来。<br><br>
       接进来后按各频道规则分开统计：独家 / 常驻 <b>90 抽</b>，音擎 / 邦布 <b>80 抽</b>，互不共用保底。
     </div>
     <div class="warn" style="margin-top:10px">⚠️ 战绩接口要米游社登录态与 DS 签名参数，这些随米游社客户端版本变化。HoYoGet 当年停更后失效的就是这一层，不是被专门封杀；参数失效时同步页会明确报错，改参数即可，不必重编译 APK。</div>
@@ -541,7 +541,7 @@ label.field { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--
   <div class="card">
     <p class="card-title">关于</p>
     <div class="tiny">
-      望月祈愿簿，独立编写的米家三件套（原神 / 星穹铁道 / 绝区零）记录查看器。<br>
+      星历，独立编写的米家三件套（原神 / 星穹铁道 / 绝区零）记录查看器。<br>
       不读游戏缓存、不抓 authKey；抽卡记录只存在本机，不上传、不经过第三方服务器。<br>
       Android 12 / MIUI 14 优先适配；单文件版可直接用文件管理器打开。
     </div>
@@ -574,7 +574,7 @@ label.field { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--
 
 <script>window.MG_SINGLE_FILE=true;</script>
 <script>
-/* 望月 · 手机祈愿簿 —— 纯逻辑层（无 DOM 依赖，可单独测试）
+/* 星历 —— 纯逻辑层（无 DOM 依赖，可单独测试）
    兼容 UIGF v2.0/v2.1/v2.2/v2.3/v3.0、SRGF v1.0、UIGF v4.0~v4.2
    注意：UIGF 规范明确要求 time 原样保留为字符串，不得转换成 Date，
    否则设备时区与服务器时区不一致时会产生错位。这里全程按字符串处理。 */
@@ -889,7 +889,7 @@ label.field { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--
     var doc = {
       info: {
         export_timestamp: Math.floor(Date.now() / 1000),
-        export_app: '望月手机祈愿簿', export_app_version: '1.0.0', version: 'v4.0'
+        export_app: '星历', export_app_version: '1.0.0', version: 'v4.0'
       }
     };
     Object.keys(byGameUid).forEach(function (key) {
@@ -923,7 +923,7 @@ label.field { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--
 
 </script>
 <script>
-/* 望月 · 手机祈愿簿 —— UI 层 */
+/* 星历 —— UI 层 */
 (function () {
   'use strict';
   var MG = window.MG;
@@ -1315,7 +1315,7 @@ label.field { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--
       '<b>Android 12 / MIUI 14 推荐用 Chrome：</b><br>' +
       '1 · 用 Chrome 打开这个页面的 <b>https://</b> 地址（本地 file:// 打开时不能安装）<br>' +
       '2 · 右上角 ⋮ → <b>安装应用</b> / <b>添加到主屏幕</b><br>' +
-      '3 · 桌面出现「望月祈愿簿」图标即可<br><br>' +
+      '3 · 桌面出现「星历」图标即可<br><br>' +
       '<b>MIUI 自带浏览器：</b>菜单 → 添加到桌面。若没有该选项，换 Chrome。<br><br>' +
       '<b>装完注意：</b>设置 → 应用设置 → 省电策略，把 Chrome 改成「无限制」，否则后台被杀后离线缓存可能失效。<br><br>' +
       '<b>单文件版：</b>直接用文件管理器打开 HTML 也能算数据，只是不能装到桌面。' +

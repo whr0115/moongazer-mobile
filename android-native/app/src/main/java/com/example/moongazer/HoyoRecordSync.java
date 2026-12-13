@@ -33,9 +33,12 @@ final class HoyoRecordSync {
     private final Context ctx;
     private final String salt, appVersion, deviceFp, cookie;
     private final Callback cb;
+    private final String gameBiz;
 
-    HoyoRecordSync(Context c, Callback callback) {
-        ctx = c; cb = callback;
+    HoyoRecordSync(Context c, Callback callback) { this(c, "nap_cn", callback); }
+
+    HoyoRecordSync(Context c, String gameBiz, Callback callback) {
+        ctx = c; cb = callback; this.gameBiz = gameBiz;
         salt = HoyoConfig.salt(c);
         appVersion = HoyoConfig.appVersion(c);
         deviceFp = HoyoConfig.deviceFp(c);
@@ -114,7 +117,7 @@ final class HoyoRecordSync {
     /** 查当前 Cookie 下的绝区零国服角色 */
     private JSONObject[] findRole() throws Exception {
         progress("正在查询米游社绑定的绝区零角色…");
-        JSONObject d = dataOf(get(HoyoConfig.URL_ROLES), "角色查询");
+        JSONObject d = dataOf(get(HoyoConfig.URL_ROLES_BASE + "?game_biz=" + gameBiz), "角色查询");
         JSONArray list = d.optJSONArray("list");
         if (list == null || list.length() == 0) {
             throw new Exception("这个米游社账号下没有绑定绝区零国服角色");
@@ -179,11 +182,11 @@ final class HoyoRecordSync {
     }
 
     /** 组装 UIGF v4：info.version + nap[].list */
-    static String buildUigf(String uid, JSONArray list) throws Exception {
+    static String buildUigf(String gameBiz, String uid, JSONArray list) throws Exception {
         JSONObject info = new JSONObject();
         info.put("version", "v4.0");
         info.put("export_timestamp", System.currentTimeMillis() / 1000);
-        info.put("export_app", "望月手机祈愿簿");
+        info.put("export_app", "星历");
         info.put("export_app_version", "1.0.0");
 
         JSONObject acc = new JSONObject();
@@ -211,17 +214,27 @@ final class HoyoRecordSync {
         }
         acc.put("list", items);
 
-        JSONArray nap = new JSONArray();
-        nap.put(acc);
+        JSONArray arr = new JSONArray();
+        arr.put(acc);
+        String key = gameBiz.startsWith("nap") ? "nap"
+                : gameBiz.startsWith("hkrpg") ? "hkrpg" : "hk4e";
         JSONObject doc = new JSONObject();
         doc.put("info", info);
-        doc.put("nap", nap);
+        doc.put(key, arr);
         return doc.toString();
     }
 
     void run() {
+        // 星铁：米游社官方小程序接口只有五星列表 / 垫抽 / 池统计（无每抽明细），
+        // 且社区早已确认 stoken 生成的 authkey 对星铁无效，不能假装能一键全量。
+        if ("hkrpg_cn".equals(gameBiz)) {
+            cb.onError("米游社官方接口对星铁只提供五星、垫抽与池统计汇总，没有每抽明细；"
+                    + "stoken 换出的 authkey 也不适用。星铁请用「前往记录站取数」或 ADB 取数。");
+            return;
+        }
         new Thread(() -> {
             try {
+                if ("hk4e_cn".equals(gameBiz)) { runGenshin(); return; }
                 String miss = HoyoConfig.missing(ctx);
                 if (!miss.isEmpty()) {
                     cb.onError("还差几项接口参数：\n" + miss
@@ -248,11 +261,126 @@ final class HoyoRecordSync {
                     }
                     Thread.sleep(300);   // 别把官方接口打太急
                 }
-                String json = buildUigf(uid, all);
+                String json = buildUigf(gameBiz, uid, all);
                 cb.onDone(json);
             } catch (Exception e) {
                 cb.onError(abbrev(e.getMessage() == null ? e.toString() : e.getMessage()));
             }
         }, "hoyo-record-sync").start();
     }
+    /** 原神：米游社 SToken → genAuthKey → 官方 getGachaLog 逐池拉全量明细 */
+    private void runGenshin() throws Exception {
+        String miss = HoyoConfig.missing(ctx);
+        if (!miss.isEmpty()) {
+            cb.onError("还差几项接口参数：\n" + miss + "\n点「自动获取参数」可免手填。");
+            return;
+        }
+        JSONObject role = findRole()[0];
+        String uid = role.optString("uid"), region = role.optString("region");
+        if (uid.isEmpty() || region.isEmpty()) {
+            cb.onError("角色信息缺 uid / region，接口结构可能已变"); return;
+        }
+        progress("原神 UID " + uid + "，正在换取抽卡凭据…");
+        String authkey = genAuthKey(uid, region);
+        if (authkey.isEmpty()) { cb.onError("genAuthKey 没返回 authkey（登录态或 DS 参数可能已失效）"); return; }
+
+        JSONArray all = new JSONArray();
+        String[] pools = "100,200,301,302,400,500".split(",");
+        for (int i = 0; i < pools.length; i++) {
+            progress("同步卡池 " + pools[i] + "（" + (i + 1) + "/" + pools.length + "）…");
+            fetchGachaPool(authkey, region, pools[i], all);
+            Thread.sleep(300);
+        }
+        cb.onDone(buildUigf(gameBiz, uid, all));
+    }
+
+    /** 通过 SToken 获取 Auth Key B：POST + DS1 + LK2 salt，client_type 5 */
+    private String genAuthKey(String uid, String region) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(HoyoConfig.URL_GEN_AUTHKEY).openConnection();
+        c.setRequestMethod("POST"); c.setDoOutput(true);
+        c.setConnectTimeout(15000); c.setReadTimeout(20000);
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("Cookie", cookie);
+        c.setRequestProperty("x-rpc-app_version", appVersion);
+        c.setRequestProperty("x-rpc-client_type", String.valueOf(HoyoConfig.CLIENT_TYPE));
+        if (!deviceFp.isEmpty()) c.setRequestProperty("x-rpc-device_fp", deviceFp);
+        long t = System.currentTimeMillis() / 1000;
+        c.setRequestProperty("DS", ds(salt, t, random6(t)));
+        c.setRequestProperty("User-Agent",
+                "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36 miHoYoBBS/" + appVersion);
+        c.setRequestProperty("Referer", "https://webstatic.mihoyo.com/");
+        try {
+            JSONObject body = new JSONObject();
+            body.put("game_biz", "hk4e_cn");
+            try { body.put("game_uid", Long.parseLong(uid)); }
+            catch (NumberFormatException e) { body.put("game_uid", uid); }
+            body.put("region", region);
+            body.put("auth_appid", "webview_gacha");
+            java.io.OutputStream os = c.getOutputStream();
+            os.write(body.toString().getBytes("UTF-8")); os.close();
+            int code = c.getResponseCode();
+            BufferedReader r = new BufferedReader(new InputStreamReader(
+                    code >= 400 ? c.getErrorStream() : c.getInputStream(), "UTF-8"));
+            StringBuilder sb = new StringBuilder(); String l;
+            while ((l = r.readLine()) != null) sb.append(l);
+            r.close();
+            JSONObject d = dataOf(sb.toString(), "genAuthKey");
+            return d.optString("authkey", "");
+        } finally { c.disconnect(); }
+    }
+
+    /** 普通 GET：抽卡记录端点不需要 DS / Cookie，避免多余头触发风控 */
+    private String plainGet(String url) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setRequestMethod("GET");
+        c.setConnectTimeout(15000); c.setReadTimeout(20000);
+        c.setRequestProperty("User-Agent",
+                "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
+        try {
+            int code = c.getResponseCode();
+            BufferedReader r = new BufferedReader(new InputStreamReader(
+                    code >= 400 ? c.getErrorStream() : c.getInputStream(), "UTF-8"));
+            StringBuilder sb = new StringBuilder(); String l;
+            while ((l = r.readLine()) != null) sb.append(l);
+            r.close();
+            if (code != 200) throw new Exception("HTTP " + code);
+            return sb.toString();
+        } finally { c.disconnect(); }
+    }
+
+    private void fetchGachaPool(String authkey, String region, String type, JSONArray all) throws Exception {
+        String endpoint = "https://public-operation-hk4e.mihoyo.com/gacha_info/api/getGachaLog";
+        String endId = "0";
+        for (int page = 1; page <= 250; page++) {
+            String url = endpoint + "?authkey=" + authkey
+                    + "&authkey_ver=1&sign_type=2&lang=zh-cn&game_biz=hk4e_cn"
+                    + "&region=" + region + "&gacha_type=" + type
+                    + "&page=" + page + "&size=20&end_id=" + endId;
+            JSONObject o = new JSONObject(plainGet(url));
+            int ret = o.optInt("retcode", -999);
+            if (ret != 0) throw new Exception("getGachaLog retcode=" + ret + "：" + o.optString("message", "无说明"));
+            JSONObject data = o.optJSONObject("data");
+            if (data == null) break;
+            JSONArray list = data.optJSONArray("list");
+            if (list == null || list.length() == 0) break;
+            String lastId = "";
+            for (int j = 0; j < list.length(); j++) {
+                JSONObject r = list.getJSONObject(j);
+                lastId = r.optString("id", "");
+                JSONObject n = new JSONObject();
+                n.put("gacha_type", r.optString("gacha_type", type));
+                n.put("item_id", r.optString("item_id", ""));
+                n.put("time", r.optString("time", ""));
+                n.put("id", lastId);
+                n.put("name", r.optString("name", ""));
+                n.put("item_type", r.optString("item_type", ""));
+                n.put("rank_type", r.optString("rank_type", ""));
+                n.put("count", "1");
+                all.put(n);
+            }
+            if (lastId.isEmpty() || lastId.equals(endId) || list.length() < 20) break;
+            endId = lastId;
+        }
+    }
+
 }

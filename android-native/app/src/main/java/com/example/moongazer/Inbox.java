@@ -61,7 +61,7 @@ final class Inbox {
             NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
             NotificationChannel ch = new NotificationChannel(CHANNEL, "祈愿记录已接住",
                     NotificationManager.IMPORTANCE_HIGH);
-            ch.setDescription("导出的 UIGF JSON 已由望月祈愿簿接收");
+            ch.setDescription("导出的 UIGF JSON 已接收");
             nm.createNotificationChannel(ch);
         }
     }

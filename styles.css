@@ -1,4 +1,4 @@
-/* 望月 · 手机祈愿簿 —— Android 12 / MIUI 14 优先适配
+/* 星历 —— Android 12 / MIUI 14 优先适配
    竖屏单手、深色优先、系统字体、安全区域、48dp 触摸目标、禁下拉回弹 */
 :root {
   color-scheme: dark light;
@@ -76,8 +76,15 @@ a { color: var(--accent); }
   display: grid; place-items: center; font-size: 19px;
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
 }
-.appbar h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: .3px; }
-.appbar .sub { margin: 0; font-size: 11px; color: var(--text-3); line-height: 1.2; }
+.appbar .quote-box { flex: 1; min-width: 0; }
+.appbar h1 {
+  margin: 0; font-size: 16px; font-weight: 700; letter-spacing: .3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.appbar .sub {
+  margin: 0; font-size: 11px; color: var(--text-3); line-height: 1.2;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .appbar .badge {
   margin-left: auto; flex: none; font-size: 11px; color: var(--accent);
   background: var(--accent-soft); padding: 5px 10px; border-radius: 999px;

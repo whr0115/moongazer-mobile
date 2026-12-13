@@ -17,7 +17,7 @@ assert.ok(cfg.includes('{"1", "2", "3", "5", "102", "103"}'), '六频道枚举�
 assert.ok(cfg.includes('nap_cn'), 'game_biz 不符');
 assert.ok(sync.includes('salt=" + salt + "&t=" + t + "&r=" + r') || sync.includes('"salt=" + salt'), 'DS 算法不符');
 assert.ok(sync.includes('case "S": case "5": return "5"') && sync.includes('case "A": case "4": return "4"'), 'S/A/B 与 5/4/3 → rank_type 映射不符');
-assert.ok(sync.includes('info.put("version", "v4.0")') && sync.includes('doc.put("nap", nap)'), 'UIGF v4 结构不符');
+assert.ok(sync.includes('info.put("version", "v4.0")') && sync.includes('String key = gameBiz.startsWith("nap")') && sync.includes('doc.put(key, arr)'), 'UIGF v4 多游戏分区结构不符');
 
 // 与 HoyoRecordSync.typeOf / rankOf / normTime 等价
 const typeOf = t => t.includes('AVATAR') ? '代理人' : t.includes('WEAPON') ? '音擎' : t.includes('BANGBOO') ? '邦布' : t;
@@ -48,7 +48,7 @@ const list = raw.map(r => ({
 }));
 
 const doc = {
-  info: { version: 'v4.0', export_timestamp: 1700000000, export_app: '望月手机祈愿簿', export_app_version: '1.0.0' },
+  info: { version: 'v4.0', export_timestamp: 1700000000, export_app: '星历', export_app_version: '1.0.0' },
   nap: [{ uid: '120000001', timezone: 8, lang: 'zh-cn', list }]
 };
 

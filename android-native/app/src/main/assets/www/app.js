@@ -1,4 +1,4 @@
-/* 望月 · 手机祈愿簿 —— UI 层 */
+/* 星历 —— UI 层 */
 (function () {
   'use strict';
   var MG = window.MG;
@@ -390,7 +390,7 @@
       '<b>Android 12 / MIUI 14 推荐用 Chrome：</b><br>' +
       '1 · 用 Chrome 打开这个页面的 <b>https://</b> 地址（本地 file:// 打开时不能安装）<br>' +
       '2 · 右上角 ⋮ → <b>安装应用</b> / <b>添加到主屏幕</b><br>' +
-      '3 · 桌面出现「望月祈愿簿」图标即可<br><br>' +
+      '3 · 桌面出现「星历」图标即可<br><br>' +
       '<b>MIUI 自带浏览器：</b>菜单 → 添加到桌面。若没有该选项，换 Chrome。<br><br>' +
       '<b>装完注意：</b>设置 → 应用设置 → 省电策略，把 Chrome 改成「无限制」，否则后台被杀后离线缓存可能失效。<br><br>' +
       '<b>单文件版：</b>直接用文件管理器打开 HTML 也能算数据，只是不能装到桌面。' +
@@ -649,6 +649,39 @@
     if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt.userChoice.then(function () { deferredPrompt = null; $('#installBar').classList.remove('show'); }); }
     else showInstallHelp();
   });
+
+  /* ---------- 顶栏一言 ---------- */
+  var quoteUuid = '';
+  // 原生 APK 由 MgBridge 请求后回调；PWA 直接 fetch。都只收中文句子。
+  window.__hitokoto = function (raw) {
+    try {
+      var d = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      var text = (d && d.hitokoto ? String(d.hitokoto) : '').trim();
+      if (!text || !/[\u4e00-\u9fff]/.test(text)) return;   // 只要中文
+      var from = (d.from ? String(d.from) : '').trim();
+      var who = (d.from_who ? String(d.from_who) : '').trim();
+      var src = from ? (who && who !== from ? from + ' · ' + who : from) : (who || '一言');
+      $('#quoteText').textContent = text;
+      $('#quoteFrom').textContent = src;
+      quoteUuid = d.uuid ? String(d.uuid) : '';
+    } catch (e) {}
+  };
+  function requestHitokoto() {
+    var url = 'https://v1.hitokoto.cn/?encode=json&charset=utf-8&max_length=30'
+      + '&c=a&c=b&c=c&c=d&c=e&c=f&c=g&c=h&c=i&c=k&c=l';
+    if (window.MgBridge && typeof window.MgBridge.hitokoto === 'function') {
+      try { window.MgBridge.hitokoto(); } catch (e) {}
+    } else if (window.fetch) {
+      // 公益性接口，失败静默保留离线兜底句；QPS 2，不轮询
+      fetch(url).then(function (r) { return r.json(); })
+        .then(window.__hitokoto).catch(function () {});
+    }
+  }
+  $('#quoteBox').addEventListener('click', function () {
+    if (quoteUuid) window.open('https://hitokoto.cn?uuid=' + encodeURIComponent(quoteUuid), '_blank');
+    else requestHitokoto();   // 离线兜底句时点一下重试
+  });
+  requestHitokoto();
 
   /* ---------- 启动 ---------- */
   store.get(function (saved) {

@@ -1,4 +1,4 @@
-/* 望月 · 手机祈愿簿 —— 纯逻辑层（无 DOM 依赖，可单独测试）
+/* 星历 —— 纯逻辑层（无 DOM 依赖，可单独测试）
    兼容 UIGF v2.0/v2.1/v2.2/v2.3/v3.0、SRGF v1.0、UIGF v4.0~v4.2
    注意：UIGF 规范明确要求 time 原样保留为字符串，不得转换成 Date，
    否则设备时区与服务器时区不一致时会产生错位。这里全程按字符串处理。 */
@@ -313,7 +313,7 @@
     var doc = {
       info: {
         export_timestamp: Math.floor(Date.now() / 1000),
-        export_app: '望月手机祈愿簿', export_app_version: '1.0.0', version: 'v4.0'
+        export_app: '星历', export_app_version: '1.0.0', version: 'v4.0'
       }
     };
     Object.keys(byGameUid).forEach(function (key) {

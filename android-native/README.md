@@ -84,7 +84,7 @@ Manifest 里声明了 `ShizukuProvider`（`api:13.1.5`），`build.gradle` 只�
    ```
 2. 仓库 → Settings → Secrets and variables → Actions，加：
    `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_PASSWORD`，可选 `APP_ID`（自定义 applicationId，如 `com.yourname.moongazer`）。
-3. Actions → **构建原生 APK（可接住下载文件）** → Run workflow → 下载 artifact 里的 `望月祈愿簿.apk`。
+3. Actions → **构建原生 APK（可接住下载文件）** → Run workflow → 下载 artifact 里的 `星历.apk`。
 4. MIUI 14 安装：允许「未知来源」。首次打开会要通知权限（不给也行，只是没有「已接住」提醒）。
 
 > 依然**不需要把 GitHub token 交给任何人**：CI 只用仓库 Secrets。
@@ -92,7 +92,7 @@ Manifest 里声明了 `ShizukuProvider`（`api:13.1.5`），`build.gradle` 只�
 ## 装完之后怎么用
 
 - 默认流程：**首次打开 APK 就是记录站** → 扫码/链接导入 → 导出 UIGF JSON → 文件被直接拦下 → **自动回到祈愿簿并渲染好**，全程不出 APK。
-- 手动补充：从下载通知点开、或文件管理器「分享 → 望月祈愿簿」，也会直接启动/切回并渲染。
+- 手动补充：从下载通知点开、或文件管理器「分享 → 星历」，也会直接启动/切回并渲染。
 - 自动补充：走系统 DownloadManager 时，下载完成广播会接住并发通知。
 
 ## 和 TWA 方案怎么选

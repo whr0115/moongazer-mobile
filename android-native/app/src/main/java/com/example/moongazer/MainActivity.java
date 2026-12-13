@@ -24,7 +24,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 望月祈愿簿 · 原生壳
+ * 原生壳
  *
  * 主界面是打包进 assets 的本地 PWA（file:///android_asset/www/index.html）。
  * 关键点：这是「咱自己的 WebView + 咱自己的进程」，所以能拿到浏览器拿不到的东西：
@@ -129,7 +129,7 @@ public class MainActivity extends Activity {
     private void showLaunchChoice() {
         launchDialog = new android.app.AlertDialog.Builder(this,
                 android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-                .setTitle("🌙 望月祈愿簿")
+                .setTitle("🌙 这次想做什么？")
                 .setMessage("这次想做什么？")
                 .setCancelable(true)
                 .setPositiveButton("直接查看", (d, w) -> web.loadUrl(LOCAL_URL))
@@ -193,6 +193,10 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 // 主页面里的外链一律交给系统浏览器（含米游社/扫码等外部流程）
                 if (url != null && url.startsWith("file:///android_asset/")) return false;
+                if (url != null && url.startsWith("https://hitokoto.cn?uuid=")) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
+                    return true;   // 顶栏句子出处：按一言服务方要求保留跳转
+                }
                 if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
                     if (webReady) return true;  // 主页面不放行外链，取数只在内嵌页里走
                     return false;               // 内嵌模式下允许页面自身跳转
@@ -233,7 +237,7 @@ public class MainActivity extends Activity {
 
         web.setDownloadListener((url, ua, disposition, mime, size) -> {
             // hook 没拦住时（例如服务端直出 JSON）给个明确引导，不假装成功
-            toast("导出走的是直链下载，请用下载通知或「分享 → 望月祈愿簿」接住");
+            toast("导出走的是直链下载，请用下载通知或「分享 → 星历」接住");
         });
     }
 
@@ -432,6 +436,43 @@ public class MainActivity extends Activity {
         public void onDataReady() {
             getSharedPreferences(PREF, MODE_PRIVATE)
                     .edit().putBoolean(KEY_HAS_DATA, true).apply();
+        }
+
+        /**
+         * 顶栏一言：由原生侧请求公益语句接口，再回传网页。
+         * file:// 页面跨域拿不到 JSON，用桥更稳；只保留含中文的句子，最多试 4 次。
+         * 没网时网页保留离线兜底句，不弹错、不影响离线使用。
+         */
+        @JavascriptInterface
+        public void hitokoto() {
+            new Thread(() -> {
+                String url = "https://v1.hitokoto.cn/?encode=json&charset=utf-8&max_length=30"
+                        + "&c=a&c=b&c=c&c=d&c=e&c=f&c=g&c=h&c=i&c=k&c=l";
+                try {
+                    for (int i = 0; i < 4; i++) {
+                        java.net.HttpURLConnection c =
+                                (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                        c.setRequestMethod("GET");
+                        c.setConnectTimeout(8000); c.setReadTimeout(10000);
+                        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
+                        try {
+                            java.io.BufferedReader r = new java.io.BufferedReader(
+                                    new java.io.InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
+                            StringBuilder sb = new StringBuilder(); String l;
+                            while ((l = r.readLine()) != null) sb.append(l);
+                            r.close();
+                            org.json.JSONObject o = new org.json.JSONObject(sb.toString());
+                            String text = o.optString("hitokoto", "").trim();
+                            if (!text.isEmpty() && text.matches("(?s).*[\u4e00-\u9fff].*")) {
+                                String js = "window.__hitokoto(" + o.toString() + ")";
+                                main.post(() -> web.evaluateJavascript(js, null));
+                                return;
+                            }
+                        } finally { c.disconnect(); }
+                        Thread.sleep(250);
+                    }
+                } catch (Exception ignored) {}
+            }, "mg-hitokoto").start();
         }
 
         @JavascriptInterface
