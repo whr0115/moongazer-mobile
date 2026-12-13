@@ -115,7 +115,7 @@ final class HoyoAutoConfig {
         String salt = candidates.isEmpty() ? HoyoConfig.salt(ctx) : candidates.get(0);
         if (version.isEmpty()) version = HoyoConfig.appVersion(ctx);
         if (fp.isEmpty()) fp = HoyoConfig.deviceFp(ctx);
-        if (cookie.isEmpty()) cookie = HoyoConfig.cookie(ctx);
+        if (!HoyoCookie.hasLoginToken(cookie)) cookie = HoyoConfig.cookie(ctx);
         HoyoConfig.save(ctx, salt, version, fp, cookie);
         String miss = HoyoConfig.missing(ctx);
         String summary = "自动填好了：app_version=" + (version.isEmpty() ? "未取到" : version)
@@ -129,30 +129,17 @@ final class HoyoAutoConfig {
 
     /** 从 WebView 登录态里拿 Cookie 全串，并抽 DEVICEFP 当 x-rpc-device_fp */
     private void readCookieAndFp() {
-        CookieManager cm = CookieManager.getInstance();
-        Set<String> seen = new LinkedHashSet<>();
-        StringBuilder sb = new StringBuilder();
-        String[] hosts = {"https://user.mihoyo.com", "https://api-takumi.mihoyo.com",
-                "https://www.miyoushe.com", "https://webstatic.mihoyo.com"};
-        for (String h : hosts) {
-            String c = cm.getCookie(h);
-            if (c == null) continue;
-            for (String part : c.split(";")) {
-                String kv = part.trim(), key = kv.split("=")[0];
-                if (kv.isEmpty() || !seen.add(key)) continue;
-                sb.append(kv).append("; ");
-                if (key.equalsIgnoreCase("DEVICEFP")) fp = kv.substring(kv.indexOf('=') + 1);
-            }
-        }
-        cookie = sb.toString().trim();
-        p(fp.isEmpty() ? "已读取登录态，但里面没有 DEVICEFP" : "已从登录态取到 device_fp");
+        String fresh = HoyoCookie.read();
+        // 刚在整页里登录完、还没点「读取登录态」也能直接用
+        cookie = HoyoCookie.hasLoginToken(fresh) ? fresh : HoyoConfig.cookie(ctx);
+        fp = HoyoCookie.deviceFp(cookie);
+        if (fp.isEmpty()) fp = HoyoConfig.deviceFp(ctx);
+        p(HoyoCookie.hasLoginToken(cookie)
+                ? ("登录态：" + HoyoCookie.describe(cookie) + (fp.isEmpty() ? "，但没有 DEVICEFP" : "，device_fp 已取到"))
+                : "没读到登录态（" + HoyoCookie.describe(cookie) + "），只自动填版本与 salt");
     }
 
-    private static boolean hasLoginCookie(String c) {
-        if (c == null || c.isEmpty()) return false;
-        String s = c.toLowerCase();
-        return s.contains("stoken=") || s.contains("ltoken=") || s.contains("cookie_token=");
-    }
+    private static boolean hasLoginCookie(String c) { return HoyoCookie.hasLoginToken(c); }
 
     /** 同步跑一条 shell 命令（已在后台线程里） */
     private static void syncRun(ShizukuShell.ResultHolder h, String... cmd) {

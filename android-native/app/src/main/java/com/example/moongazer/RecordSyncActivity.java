@@ -217,12 +217,18 @@ public class RecordSyncActivity extends Activity {
         });
         btnSync.setOnClickListener(v -> {
             saveConfig();
-            String ck = HoyoConfig.cookie(this);
-            if (ck == null || !(ck.toLowerCase().contains("stoken=") || ck.toLowerCase().contains("ltoken=")
-                    || ck.toLowerCase().contains("cookie_token="))) {
+            String ck = HoyoCookie.hasLoginToken(HoyoConfig.cookie(this))
+                    ? HoyoConfig.cookie(this) : HoyoCookie.read();
+            if (!HoyoCookie.hasLoginToken(ck)) {
                 setStatus("还没登录态：先点「🌐 登录米游社（整页）」，登录后点「🔑 读取当前登录态 Cookie」", 0xFFFF8C8C);
                 toast("先登录米游社再同步");
                 return;
+            }
+            // 刚登录完直接点同步也别丢：把最新 Cookie 落进配置
+            etCookie.setText(ck);
+            if (!HoyoCookie.hasStoken(ck)) {
+                setStatus("已读到 Web 登录态，但没有 stoken（Web 登录页通常不给）。"
+                        + "若接口报 -100，请走「📡 抓抽卡链接取全量记录」，那条不需要 stoken", 0xFFF5C96B);
             }
             setStatus("准备同步…", 0xFFF5C96B);
             btnSync.setEnabled(false);
@@ -311,7 +317,9 @@ public class RecordSyncActivity extends Activity {
         title.setPadding(dp(14), dp(12), dp(14), dp(8));
         box.addView(title);
 
-        loginWeb = new WebView(this);
+        if (loginWeb == null) {
+            loginWeb = new WebView(this);
+        }
         WebSettings s = loginWeb.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -322,7 +330,14 @@ public class RecordSyncActivity extends Activity {
         // 默认 WebView UA 带 wv，米游社登录页容易只渲染半屏；用手机 Chrome UA
         s.setUserAgentString("Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 "
                 + "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
-        loginWeb.setWebViewClient(new WebViewClient());
+        loginWeb.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView v, String url) {
+                HoyoCookie.flush();
+                String c = HoyoCookie.read();
+                if (HoyoCookie.hasLoginToken(c)) setStatus("已检测到登录态（" + HoyoCookie.describe(c)
+                        + "），点底部「读取登录态并关闭」", 0xFF6FD6A8);
+            }
+        });
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptThirdPartyCookies(loginWeb, true);
         box.addView(loginWeb, new LinearLayout.LayoutParams(
@@ -332,7 +347,11 @@ public class RecordSyncActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(dp(10), dp(8), dp(10), dp(10));
         Button bRead = button("🔑 读取登录态并关闭", true);
-        bRead.setOnClickListener(v -> { readCookie(); if (loginDialog != null) loginDialog.dismiss(); });
+        bRead.setOnClickListener(v -> {
+            HoyoCookie.flush();
+            readCookie();
+            if (loginDialog != null) loginDialog.dismiss();
+        });
         Button bClose = button("关闭", false);
         bClose.setOnClickListener(v -> { if (loginDialog != null) loginDialog.dismiss(); });
         row.addView(bRead, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
@@ -345,10 +364,17 @@ public class RecordSyncActivity extends Activity {
             d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT);
         }
-        d.setOnDismissListener(x -> loginWeb = null);
+        d.setOnDismissListener(x -> {
+            // 不 destroy、不置空：保留登录会话，下次打开直接复用
+            if (loginWeb != null && loginWeb.getParent() instanceof ViewGroup)
+                ((ViewGroup) loginWeb.getParent()).removeView(loginWeb);
+        });
         loginDialog = d;
         d.show();
-        loginWeb.loadUrl(HoyoConfig.LOGIN_URL);
+        // 已有登录态就别再强制跳登录路由（#/login 每次都会渲染登录表单，看着像"又要重新登录"）
+        String ck = HoyoCookie.read();
+        loginWeb.loadUrl(HoyoCookie.hasLoginToken(ck)
+                ? "https://www.miyoushe.com/" : HoyoConfig.LOGIN_URL);
     }
 
     private void saveConfig() {
@@ -357,30 +383,22 @@ public class RecordSyncActivity extends Activity {
     }
 
     private void readCookie() {
-        CookieManager cm = CookieManager.getInstance();
-        StringBuilder sb = new StringBuilder();
-        // 登录态通常挂在 .mihoyo.com，几个常见域都取一遍再去重
-        String[] hosts = {"https://user.mihoyo.com", "https://api-takumi.mihoyo.com",
-                "https://www.miyoushe.com", "https://webstatic.mihoyo.com"};
-        java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
-        for (String h : hosts) {
-            String c = cm.getCookie(h);
-            if (c == null) continue;
-            for (String part : c.split(";")) {
-                String kv = part.trim();
-                if (!kv.isEmpty() && seen.add(kv.split("=")[0])) sb.append(kv).append("; ");
-            }
-        }
-        String cookie = sb.toString().trim();
-        if (cookie.isEmpty()) {
-            toast("还没读到 Cookie，先点「登录米游社」完成登录");
-            setStatus("未读到登录态，先登录米游社", 0xFFFF8C8C);
+        String cookie = HoyoCookie.read();
+        if (!HoyoCookie.hasLoginToken(cookie)) {
+            // 别把只有 _ga / _gid 的统计 Cookie 存进配置，否则后面一律报"没登录"
+            setStatus("没读到登录态：" + HoyoCookie.describe(cookie)
+                    + "。确认在整页里真的点完登录/验证，再点本按钮", 0xFFFF8C8C);
+            toast("登录态没写进来，请在整页里完成登录");
             return;
         }
         etCookie.setText(cookie);
+        if (etFp.getText().toString().trim().isEmpty()) {
+            String fp = HoyoCookie.deviceFp(cookie);
+            if (!fp.isEmpty()) etFp.setText(fp);
+        }
         saveConfig();
-        setStatus("已读取 " + seen.size() + " 项 Cookie，可填 DS 参数后同步", 0xFF6FD6A8);
-        toast("登录态已读取并存到本机");
+        setStatus("登录态已存到本机：" + HoyoCookie.describe(cookie), 0xFF6FD6A8);
+        toast("登录态已读取并存到本机，关掉整页也不会丢");
     }
 
     private void finishWith(String uigfJson) {

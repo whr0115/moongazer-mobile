@@ -73,7 +73,8 @@ final class HoyoConfig {
     /** 缺哪些必填项就列出来，供 UI 直接显示 */
     static String missing(Context c) {
         StringBuilder sb = new StringBuilder();
-        if (cookie(c).isEmpty()) sb.append("· 米游社登录态 Cookie（先在下方登录页登录）\n");
+        if (!HoyoCookie.hasLoginToken(cookie(c)))
+            sb.append("· 米游社登录态 Cookie（点「🌐 登录米游社（整页）」登录后读取）\n");
         if (salt(c).isEmpty()) sb.append("· DS 签名 salt（对应米游社当前版本）\n");
         if (appVersion(c).isEmpty()) sb.append("· x-rpc-app_version（要与 salt 同版本）\n");
         if (deviceFp(c).isEmpty()) sb.append("· x-rpc-device_fp 设备指纹\n");
