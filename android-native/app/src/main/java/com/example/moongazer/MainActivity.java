@@ -39,6 +39,8 @@ public class MainActivity extends Activity {
     private static final String FXQ_HOST = "feixiaoqiu.com";
     private static final String FXQ_URL = "https://feixiaoqiu.com";
     private static final String PREF = "mg";
+    private static final String KEY_LAUNCHED = "launched";   // 是否曾启动过
+    private static final String KEY_HAS_DATA = "has_data";   // 是否已导入过记录
     private static final int FILE_REQ = 1001;
     private static final int CHUNK = 60000;
 
@@ -46,6 +48,7 @@ public class MainActivity extends Activity {
     private boolean webReady = false;
     private boolean internalMode = false;
     private ValueCallback<Uri[]> filePathCallback;
+    private android.app.AlertDialog launchDialog;
     private final Handler main = new Handler(Looper.getMainLooper());
 
     /** 拦下对方页面的 blob 下载，把 JSON 文本直接回传给原生壳 */
@@ -97,12 +100,22 @@ public class MainActivity extends Activity {
         createChannel();
         buildWebView();
         handleIntent(getIntent());
-        // 冷启动直接进内嵌取数页；接住导出文件后 pushDone 会自动回到本地主页面渲染。
-        // 例外：从通知 / 系统分享带文件进来，或已有排队文件时，优先回主页面把数据画出来。
-        if (savedInstanceState == null && Inbox.size(this) == 0) {
+
+        SharedPreferences p = getSharedPreferences(PREF, MODE_PRIVATE);
+        boolean launched = p.getBoolean(KEY_LAUNCHED, false);
+        boolean hasData = p.getBoolean(KEY_HAS_DATA, false);
+        boolean hasIncoming = Inbox.size(this) > 0;   // 通知 / 分享 / 广播递来的文件
+        p.edit().putBoolean(KEY_LAUNCHED, true).apply();
+
+        if (savedInstanceState != null || hasIncoming) {
+            // 重建或从外部带文件进来：优先回主页面把数据画出来，不打扰
+            web.loadUrl(LOCAL_URL);
+        } else if (!launched && !hasData) {
+            // 全新安装首次启动：直接进内嵌取数页，接住导出后自动返回渲染
             openInternalHome();
         } else {
-            web.loadUrl(LOCAL_URL);
+            // 第二次及以后：先弹窗问一句，由用户选「直接查看」还是去取数
+            showLaunchChoice();
         }
     }
 
@@ -110,6 +123,21 @@ public class MainActivity extends Activity {
         internalMode = true;
         webReady = false;
         web.loadUrl(FXQ_URL);
+    }
+
+    /** 再次启动时询问去向；文案只用别称，原名放在网页的「赞助与致谢」里 */
+    private void showLaunchChoice() {
+        launchDialog = new android.app.AlertDialog.Builder(this,
+                android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("🌙 望月祈愿簿")
+                .setMessage("这次想做什么？")
+                .setCancelable(true)
+                .setPositiveButton("直接查看", (d, w) -> web.loadUrl(LOCAL_URL))
+                .setNegativeButton("去取记录", (d, w) -> openInternalHome())
+                .setOnCancelListener(d -> web.loadUrl(LOCAL_URL))
+                .show();
+        // 弹窗背后先垫上主页面，避免白屏
+        web.loadUrl(LOCAL_URL);
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -292,6 +320,7 @@ public class MainActivity extends Activity {
 
     /** 把文本存进 App 私有 pending 文件，随后推进网页 */
     public void accept(String text, String name) {
+        if (launchDialog != null && launchDialog.isShowing()) launchDialog.dismiss();
         writePending(text);
         SharedPreferences p = getSharedPreferences(PREF, MODE_PRIVATE);
         p.edit().putString("last_file", name == null ? "uigf.json" : name).apply();
@@ -364,6 +393,7 @@ public class MainActivity extends Activity {
             if (!looksLikeUigf(joined)) { toast("拦到文件，但不是 UIGF JSON"); return; }
             final String text = joined;
             main.post(() -> {
+                if (launchDialog != null && launchDialog.isShowing()) launchDialog.dismiss();
                 writePending(text);
                 notifyInbox(name);
                 backToLocal();   // 回到主页面，onPageFinished 会自动 drain 并渲染
@@ -388,6 +418,13 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void clearPending() { MainActivity.this.clearPending(); }
+
+        /** 网页成功导入记录后回调，用于记住「已经有数据可看」 */
+        @JavascriptInterface
+        public void onDataReady() {
+            getSharedPreferences(PREF, MODE_PRIVATE)
+                    .edit().putBoolean(KEY_HAS_DATA, true).apply();
+        }
 
         @JavascriptInterface
         public void toast(String s) { MainActivity.this.toast(s); }

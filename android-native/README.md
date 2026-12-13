@@ -2,8 +2,10 @@
 
 **这是推荐方案**，和 `android/`（Bubblewrap TWA 外壳）是两条路。
 
-> 启动流程已改为：**冷启动直接进 APK 内嵌的非小酋 → 导出被拦下 → 自动回到祈愿簿并渲染**。
+> 启动流程：**全新安装首次打开 → 直接进 APK 内嵌取数页 → 导出被拦下 → 自动回到祈愿簿并渲染**；
+> **第二次及以后 → 弹窗询问「直接查看 / 去取记录」**。从通知或分享带文件进来时直接回主页面渲染，不弹窗。
 > 不再有「从浏览器打开」入口；`MgBridge.openExternal` 与实验按钮都已移除。
+> UI 里统一称取数页为「记录站」，原名只在网页的「赞助与致谢」卡片中保留。
 
 上一轮说「APK 拿不到下载」只对 TWA 成立：那种壳的页面由 Chrome 渲染，App 只是个 Launcher。
 换成**咱自己写的 WebView 壳**之后，WebView、下载事件、文件 Uri 全在 App 进程里，就能做到你说的：
@@ -16,7 +18,7 @@
 | --- | --- | --- |
 | ① `ACTION_VIEW` / `ACTION_SEND` | 点下载完成通知、文件管理器打开/分享 `.json` | **主路径**。ContentResolver 直接读 Uri，无需存储权限 |
 | ② `DOWNLOAD_COMPLETE` 广播 | 系统 DownloadManager 下载完成瞬间 | 自动接住并存进 App 私有 pending，发通知；Chrome 若走自有下载栈则不保证触发 |
-| ③ 内嵌 WebView 拦 blob 下载 | **冷启动自动进入取数页**（或点「进入非小酋取记录」） | **字面意义的「打断」**：hook `a[download].click()`，用 FileReader 把 Blob 读成文本回传，浏览器根本不落文件 |
+| ③ 内嵌 WebView 拦 blob 下载 | **首次启动自动进入取数页**（或点「前往记录站取数」） | **字面意义的「打断」**：hook `a[download].click()`，用 FileReader 把 Blob 读成文本回传，浏览器根本不落文件 |
 
 三条路拿到文本后统一写 `filesDir/pending.json`，网页侧用 `MgBridge.pendingChunk()` **分片**取回（避开 JS↔Java 跨进程大字符串上限），拼好直接走 `ingest()` 渲染，然后切到概览页。
 
@@ -32,9 +34,17 @@
 
 ## 启动流程
 
-`onCreate` 里：先 `handleIntent()` 接住系统递来的文件 → 若无排队文件且是冷启动，直接 `openInternalHome()` 加载 `https://feixiaoqiu.com`（内嵌）；否则加载本地主页面。
+`onCreate` 里：先 `handleIntent()` 接住系统递来的文件 → 读 `SharedPreferences` 的 `launched` / `has_data`：
+
+| 情形 | 去向 |
+| --- | --- |
+| 重建，或带文件 / 有 pending | 直接加载本地主页面渲染 |
+| `!launched && !has_data`（首次） | `openInternalHome()` 内嵌加载取数页 |
+| 其余（第二次及以后） | `showLaunchChoice()` 弹窗：「直接查看」/「去取记录」 |
+
+网页 `ingest()` 成功后调 `MgBridge.onDataReady()` 写 `has_data`，供后续启动判断。
 `pushDone()` 收到导出文本 → 写 pending → `backToLocal()` → 本地页 `onPageFinished` 触发 `drainToWeb()` → 网页分片取回并渲染。
-从通知 / 分享带文件启动、或取数页主文档加载失败时，都会优先回主页面，不会卡在空白页。按系统返回键也可随时回祈愿簿。
+从通知 / 分享带文件启动、或取数页主文档加载失败时，都会优先回主页面，不会卡在空白页；弹窗在接住文件时自动 dismiss。按系统返回键可随时回祈愿簿。
 
 ## 深度集成模式（③）的边界，先说清
 
@@ -64,7 +74,7 @@
 
 ## 装完之后怎么用
 
-- 默认流程：**打开 APK 就是非小酋** → 扫码/链接导入 → 导出 UIGF JSON → 文件被直接拦下 → **自动回到祈愿簿并渲染好**，全程不出 APK。
+- 默认流程：**首次打开 APK 就是记录站** → 扫码/链接导入 → 导出 UIGF JSON → 文件被直接拦下 → **自动回到祈愿簿并渲染好**，全程不出 APK。
 - 手动补充：从下载通知点开、或文件管理器「分享 → 望月祈愿簿」，也会直接启动/切回并渲染。
 - 自动补充：走系统 DownloadManager 时，下载完成广播会接住并发通知。
 

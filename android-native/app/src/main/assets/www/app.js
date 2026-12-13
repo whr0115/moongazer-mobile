@@ -145,6 +145,8 @@
     state.parseWarnings = (parsed && parsed.warnings) || [];
     state.activeGroup = 0;
     save(); renderAll();
+    // 通知原生壳「已经有数据可看」，供下次启动弹窗判断
+    try { if (window.MgBridge && window.MgBridge.onDataReady) window.MgBridge.onDataReady(); } catch (e) {}
     var extra = state.parseWarnings.length ? '（' + state.parseWarnings[0] + '）' : '';
     toast('导入成功：共 ' + MG.fmtCount(state.records.length) + ' 条' + extra);
     $('#pasteCard').style.display = 'none';
@@ -446,7 +448,7 @@
     if (hasInternalMode()) {
       try {
         window.MgBridge.openInternal(FXQ_URL);
-        toast('正在进入非小酋，导出后会自动接住并返回');
+        toast('正在打开记录站，导出后会自动接住并返回');
         return;
       } catch (e) {}
     }
@@ -457,7 +459,7 @@
       try { location.href = FXQ_URL; } catch (e) {}
     }
     try { sessionStorage.setItem('mg-fxq-opened', '1'); } catch (e) {}
-    toast('已打开非小酋，导出 JSON 后切回本页');
+    toast('已打开记录站，导出 JSON 后切回本页');
   }
 
   function showBackBar() {
@@ -531,7 +533,7 @@
   // 原生 APK 模式下把按钮文案改成「内嵌」语义，不再提供系统浏览器入口
   if (hasInternalMode()) {
     var go = $('#btnGoFXQ');
-    if (go) go.textContent = '🌐 进入非小酋取记录（APK 内）';
+    if (go) go.textContent = '🌐 前往记录站取数（APK 内）';
   }
   $('#backImport').addEventListener('click', function () {
     hideBackBar(); switchTab('me');
