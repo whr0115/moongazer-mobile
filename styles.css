@@ -170,6 +170,12 @@ label.field { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--
 .stat.purple .v { color: var(--purple); }
 .stat.blue .v { color: var(--blue); }
 .stat.green .v { color: var(--green); }
+.stat .s { font-size: 10.5px; color: var(--text-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat.off .v { color: var(--text-3); font-size: 18px; }
+.stat.off { opacity: .62; }
+.grid.three .stat { padding: 11px 9px; }
+.grid.three .stat .k { font-size: 11px; }
+.grid.three .stat .v { font-size: 18px; }
 
 .bar { height: 7px; border-radius: 99px; background: var(--bg-soft); overflow: hidden; margin-top: 9px; }
 .bar > i { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
@@ -188,6 +194,7 @@ label.field { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--
 .pool .head { display: flex; align-items: baseline; gap: 8px; }
 .pool .name { font-weight: 700; font-size: 14.5px; }
 .pool .tag { font-size: 10.5px; color: var(--accent); background: var(--accent-soft); padding: 2px 7px; border-radius: 6px; }
+.pool .gtag { font-size: 10.5px; color: var(--text-3); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; flex: none; }
 .pool .meta { font-size: 11.5px; color: var(--text-3); margin-left: auto; font-variant-numeric: tabular-nums; }
 .pool .kv { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: 12.5px; color: var(--text-2); }
 .pool .kv b { color: var(--text); font-variant-numeric: tabular-nums; }

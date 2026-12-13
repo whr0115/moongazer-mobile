@@ -32,6 +32,10 @@
 - 网页代码只在两处感知壳：`openFXQ()` 优先调 `MgBridge.openExternal/openInternal`，启动时调 `drainPending()`。在普通浏览器里这两个对象不存在，自动回落到原来的 `window.open` + 手动导入，**同一份代码三端通用**。
 - `file://` 下 Service Worker 会自动跳过注册（app.js 已判断），localStorage/IndexedDB 由 `setDomStorageEnabled(true)` 兜住。
 
+## 三游戏数据来源
+
+APK 的解析层支持 `hk4e` / `hkrpg` / `nap` 三分区。内嵌取数页只覆盖原神与星铁（取数站目前不导出绝区零），绝区零靠 `ACTION_VIEW` / `ACTION_SEND` 接收电脑端导出的 UIGF v4 `nap` 文件，接住后同样自动渲染，不需要额外改壳。详见根目录 `README.md` 的「米家三件套」。
+
 ## 启动流程
 
 `onCreate` 里：先 `handleIntent()` 接住系统递来的文件 → 读 `SharedPreferences` 的 `launched` / `has_data`：

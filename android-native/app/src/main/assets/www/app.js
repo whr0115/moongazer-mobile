@@ -231,6 +231,24 @@
     $('#hMax').innerHTML = maxGap ? maxGap + '<small> 抽</small>' : '—';
     $('#hPity').innerHTML = limitedPity === null ? '—' : limitedPity + '<small> 抽</small>';
 
+    // 三游戏覆盖：统计全量记录（不受当前账号胶囊筛选影响）
+    var TRIO = [
+      { g: 'hk4e', name: '原神', cls: 'gold' },
+      { g: 'hkrpg', name: '星穹铁道', cls: 'purple' },
+      { g: 'nap', name: '绝区零', cls: 'blue' }
+    ];
+    $('#gameCoverage').innerHTML = TRIO.map(function (t) {
+      var n = 0, s = 0;
+      for (var i = 0; i < state.records.length; i++) {
+        var r = state.records[i];
+        if (r.game === t.g) { n++; if (r.rank === '5') s++; }
+      }
+      return '<div class="stat ' + t.cls + (n ? '' : ' off') + '" data-trio="' + t.g + '">' +
+        '<div class="k">' + t.name + '</div>' +
+        '<div class="v">' + (n ? MG.fmtCount(n) : '—') + '</div>' +
+        '<div class="s">' + (n ? s + ' 个五星' : '未导入') + '</div></div>';
+    }).join('');
+
     var f = a.fiveStars.slice(0, 8);
     $('#recent5').innerHTML = f.length ? f.map(function (x) {
       return '<div class="rec"><span class="dot r5"></span><div class="body">' +
@@ -247,19 +265,13 @@
     }).join('') || '<div class="tiny">无</div>';
   }
 
-  function pityCap(pool) {
-    if (pool.game === 'hk4e') return (pool.key === '302' || pool.key === '500') ? 80 : 90;
-    if (pool.game === 'hkrpg') return pool.key === '12' ? 80 : 90;
-    if (pool.game === 'nap') return pool.key === '5' ? 80 : 90;
-    return 90;
-  }
-
   function renderPools() {
     var a = state.analysis;
     $('#poolList').innerHTML = a.pools.map(function (p) {
-      var cap = pityCap(p), ratio = Math.min(100, p.pity5 / cap * 100);
+      var cap = MG.pityCap(p), ratio = Math.min(100, p.pity5 / cap * 100);
       return '<div class="pool">' +
         '<div class="head"><span class="name">' + esc(p.label) + '</span>' +
+        '<span class="gtag">' + esc(MG.GAME_NAME[p.game] || p.game) + '</span>' +
         (p.isLimited ? '<span class="tag">限定</span>' : '') +
         '<span class="meta">' + MG.fmtCount(p.total) + ' 抽</span></div>' +
         '<div class="kv">' +
@@ -316,34 +328,47 @@
 
   /* ---------- 演示数据 ---------- */
   function demoJson() {
-    var names5 = ['迪卢克', '刻晴', '玛薇卡', '莫娜', '玛薇卡', '七七'];
-    var names4 = ['行秋', '香菱', '班尼特', '菲谢尔', '重云', '芭芭拉'];
-    var names3 = ['神射手之誓', '弹弓', '讨龙英杰谭'];
-    var list = [];
-    var start = new Date(2024, 0, 1, 10, 0, 0);
-    var pity5 = 0, pity4 = 0;
-    for (var i = 0; i < 620; i++) {
-      pity5++; pity4++;
-      var rank, name;
-      if (pity5 >= 74 || (pity5 > 20 && Math.random() < 0.006)) { rank = '5'; name = names5[(i / 90 | 0) % names5.length]; pity5 = 0; pity4 = 0; }
-      else if (pity4 >= 10) { rank = '4'; name = names4[i % names4.length]; pity4 = 0; }
-      else { rank = '3'; name = names3[i % names3.length]; }
-      start.setMinutes(start.getMinutes() + 7);
-      var d = start;
-      var ts = d.getFullYear() + '-' + MG.pad2(d.getMonth() + 1) + '-' + MG.pad2(d.getDate()) + ' ' +
-        MG.pad2(d.getHours()) + ':' + MG.pad2(d.getMinutes()) + ':' + MG.pad2(d.getSeconds());
-      list.push({
-        uigf_gacha_type: '301', gacha_type: i % 37 === 0 ? '400' : '301',
-        item_id: String(10000000 + i), count: '1', time: ts, name: name,
-        item_type: rank === '3' ? '武器' : '角色', rank_type: rank,
-        // 19 位 id 必须当字符串生成，用数字自增会超出 2^53 导致全部相同
-        id: '1700000000000000' + ('00' + i).slice(-3)
+    // 三游戏 UIGF v4 演示：一点就能看到「米家三件套」全亮
+    var sets = [
+      { g: 'hk4e', uid: '100000001', pools: ['301', '302', '200'], per: 80, cap: 90,
+        f5: ['玛薇卡', '迪卢克', '刻晴', '莫娜'], f4: ['行秋', '香菱', '班尼特', '菲谢尔'], f3: ['神射手之誓', '弹弓'] },
+      { g: 'hkrpg', uid: '800000001', pools: ['11', '12', '1'], per: 70, cap: 90,
+        f5: ['流萤', '黄泉', '景元', '希儿'], f4: ['三月七', '丹恒', '娜塔莎'], f3: ['三星光锥'] },
+      { g: 'nap', uid: '120000001', pools: ['2', '3', '5', '1'], per: 60, cap: 80,
+        f5: ['艾莲', '朱鸢', '星见雅', '丽娜'], f4: ['安比', '妮可', '猫又'], f3: ['三星邦布'] }
+    ];
+    var doc = {
+      info: { version: 'v4.0', export_app: '演示数据', export_app_version: '1.0', export_timestamp: 1700000000 }
+    };
+    var seq = 0, now = new Date(2024, 0, 1, 10, 0, 0);
+    sets.forEach(function (s) {
+      var list = [], p5 = 0, p4 = 0;
+      s.pools.forEach(function (pool) {
+        p5 = 0; p4 = 0;
+        for (var i = 0; i < s.per; i++) {
+          p5++; p4++;
+          var rank, name;
+          if (p5 >= s.cap - 16 || (p5 > 20 && Math.random() < 0.006)) {
+            rank = '5'; name = s.f5[(seq / 90 | 0) % s.f5.length]; p5 = 0; p4 = 0;
+          } else if (p4 >= 10) { rank = '4'; name = s.f4[seq % s.f4.length]; p4 = 0; }
+          else { rank = '3'; name = s.f3[seq % s.f3.length]; }
+          now.setHours(now.getHours() + 3);
+          var d = now, ts = d.getFullYear() + '-' + MG.pad2(d.getMonth() + 1) + '-' + MG.pad2(d.getDate()) + ' ' +
+            MG.pad2(d.getHours()) + ':' + MG.pad2(d.getMinutes()) + ':' + MG.pad2(d.getSeconds());
+          var r = {
+            gacha_type: pool, item_id: String(10000000 + seq), count: '1', time: ts, name: name,
+            item_type: rank === '3' ? '武器' : '角色', rank_type: rank,
+            // 19 位 id 必须当字符串生成，用数字自增会超出 2^53
+            id: '1700000000000000' + ('00000' + seq).slice(-5)
+          };
+          // UIGF v4 的 hk4e 分区要求 uigf_gacha_type
+          if (s.g === 'hk4e') r.uigf_gacha_type = pool;
+          list.push(r); seq++;
+        }
       });
-    }
-    return JSON.stringify({
-      info: { uid: '100000001', lang: 'zh-cn', export_time: '2024-01-01 10:00:00', export_app: '演示数据', export_app_version: '1.0', uigf_version: 'v3.0' },
-      list: list
+      doc[s.g] = [{ uid: s.uid, timezone: 8, lang: 'zh-cn', list: list }];
     });
+    return JSON.stringify(doc);
   }
 
   /* ---------- 安装 / SW ---------- */
@@ -559,7 +584,7 @@
   function loadDemo() {
     ingest(demoJson(), true);
     state.meta.exportApp = '演示数据'; state.meta.version = 'v3.0 (演示)';
-    save(); renderAll(); toast('已载入 620 条演示记录');
+    save(); renderAll(); toast('已载入三游戏演示记录，米家三件套齐了 🌙');
   }
 
   $('#btnClear').addEventListener('click', function () {
@@ -590,6 +615,16 @@
     var b = e.target.closest('[data-group]'); if (!b) return;
     state.activeGroup = Number(b.dataset.group); state.recLimit = 200;
     renderAll();
+  });
+
+  // 点三游戏覆盖格 → 去看对应取数路径（尤其绝区零需要电脑端导出）
+  $('#gameCoverage').addEventListener('click', function (e) {
+    var t = e.target.closest('[data-trio]'); if (!t) return;
+    switchTab('me');
+    setTimeout(function () {
+      var g = $('#gameGuide');
+      if (g) { g.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    }, 140);
   });
 
   $('#upName').addEventListener('input', function (e) {

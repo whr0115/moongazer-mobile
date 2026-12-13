@@ -47,7 +47,7 @@
       <p>启动直接进记录站，导出后自动接住返回<br>所有计算都在本机完成</p>
       <button class="btn primary wide" id="btnGoFXQHome">🌐 前往记录站取数</button>
       <button class="btn wide" data-goto="me" style="margin-top:9px">手动导入 JSON</button>
-      <div class="tiny" style="margin-top:12px">支持 v2.2 / v3.0 / v4.x、原神 / 星铁 / 绝区零、多 UID</div>
+      <div class="tiny" style="margin-top:12px">米家三件套：原神 / 星穹铁道 / 绝区零<br>支持 v2.2 / v3.0 / v4.x、UIGF nap 分区、SRGF、多 UID</div>
     </div>
     <div class="card">
       <p class="card-title">怎么用</p>
@@ -55,7 +55,8 @@
         1 · 冷启动自动进入 APK 内嵌的记录站（也可点上面按钮）<br>
         2 · 扫码或链接导入 → 导出 UIGF JSON（文件，不是链接）<br>
         3 · 导出被直接拦下，不落下载目录，自动回本页渲染<br>
-        4 · 按返回键可随时回祈愿簿；装到桌面后首次加载过，断网也能看<br>
+        4 · 绝区零记录站暂不导出，需用电脑工具生成 UIGF v4 nap 文件再传进来<br>
+        5 · 按返回键可随时回祈愿簿；装到桌面后首次加载过，断网也能看<br>
       </div>
       <div class="btn-row" style="margin-top:14px">
         <button class="btn small" id="btnDemoHome">载入演示数据</button>
@@ -76,6 +77,9 @@
         <div><b class="r3" id="h3">0</b><span>三星</span></div>
       </div>
     </div>
+
+    <div class="section-title">米家三件套</div>
+    <div class="grid three" id="gameCoverage"></div>
 
     <div class="grid">
       <div class="stat gold"><div class="k">平均出五星</div><div class="v" id="hAvg5">—<small> 抽</small></div></div>
@@ -151,6 +155,17 @@
     <div class="tiny" style="margin-top:8px">按系统返回键可随时从取数页回祈愿簿；取数页加载失败也会自动回本页。</div>
   </div>
 
+  <div class="card" id="gameGuide">
+    <p class="card-title">米家三件套 · 取数路径</p>
+    <div class="tiny" style="line-height:1.85">
+      <b>原神 / 星穹铁道</b>：在记录站扫码或链接导入 → 导出 UIGF JSON → APK 直接接住并渲染。<br><br>
+      <b>绝区零</b>：记录站目前只做原神与星铁，<b>不提供绝区零的记录导出</b>，所以那边看不到第三款 —— 不是本工具不会解析。<br>
+      官方「调频统计工具」能按六频道看统计，但<b>不导出 UIGF 文件</b>。<br>
+      想让绝区零也进来：先在电脑用导出工具（如 zzz-signal-search-export、绝区零工具箱、HoYo.Gacha）生成 <b>UIGF v4 的 nap 分区</b> JSON，微信 / QQ 传到手机，再用下面的「选择 JSON 文件」或系统「分享 → 望月祈愿簿」递进来。<br><br>
+      接进来后按各频道规则分开统计：独家 / 常驻 <b>90 抽</b>，音擎 / 邦布 <b>80 抽</b>，互不共用保底。
+    </div>
+  </div>
+
   <div class="card">
     <p class="card-title">导入记录</p>
     <div class="btn-row">
@@ -204,7 +219,7 @@
   <div class="card">
     <p class="card-title">关于</p>
     <div class="tiny">
-      这是给手机做的 UIGF 记录查看器，不是 moongazer 官方客户端，也不会去读游戏缓存或 authKey。<br>
+      这是给手机做的米家三件套（原神 / 星穹铁道 / 绝区零）UIGF 记录查看器，不是 moongazer 官方客户端，也不会去读游戏缓存或 authKey。<br>
       数据只存在这个浏览器里，不上传、不联网请求。<br>
       Android 12 / MIUI 14 优先适配；单文件版可直接用文件管理器打开。
     </div>

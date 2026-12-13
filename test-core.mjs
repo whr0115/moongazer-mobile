@@ -99,4 +99,35 @@ assert.ok(outDoc.hk4e && outDoc.hk4e[0].list[0].uigf_gacha_type);
 // 7. 空文件必须给出可读错误而非崩溃成 undefined
 assert.throws(() => MG.parse({ info: {}, hk4e: [] }), /没找到祈愿记录/);
 
-console.log('✅ 全部 7 组断言通过：v2.2 / v3.0 / v4.0 多游戏多UID / SRGF / 裸数组 / 去重排序 / 导出回读');
+// 8. 绝区零六频道：卡池名、限定判定、硬保底抽数
+const zzz = {
+  info: { version: 'v4.2', export_app: 'ZZZ导出工具' },
+  nap: [{ uid: '120000001', timezone: 8, lang: 'zh-cn',
+    list: ['1', '2', '3', '5', '102', '103'].map((t, i) => ({
+      gacha_type: t, item_id: 'z' + i, time: '2024-05-01 10:00:00',
+      name: 'S级信号' + i, item_type: '代理人', rank_type: '5', id: '900' + i
+    })) }]
+};
+p = MG.parse(zzz);
+assert.equal(p.groups[0].game, 'nap');
+assert.equal(p.records.length, 6);
+a = MG.analyze(p.records, '');
+assert.equal(a.pools.length, 6, '绝区零各频道保底独立，不能合并');
+const poolOf = k => a.pools.find(x => x.key === k);
+assert.equal(poolOf('1').label, '常驻频段');
+assert.equal(poolOf('2').label, '独家频段');
+assert.equal(poolOf('3').label, '音擎频段');
+assert.equal(poolOf('5').label, '邦布频段');
+assert.equal(poolOf('102').label, '独家重映');
+assert.equal(poolOf('103').label, '音擎回响');
+assert.equal(poolOf('2').isLimited, true);
+assert.equal(poolOf('102').isLimited, true);
+assert.equal(poolOf('5').isLimited, false, '邦布频段不是限定池');
+assert.equal(MG.pityCap(poolOf('1')), 90);
+assert.equal(MG.pityCap(poolOf('2')), 90);
+assert.equal(MG.pityCap(poolOf('3')), 80);
+assert.equal(MG.pityCap(poolOf('5')), 80);
+assert.equal(MG.pityCap(poolOf('102')), 90);
+assert.equal(MG.pityCap(poolOf('103')), 80);
+
+console.log('✅ 全部 8 组断言通过：v2.2 / v3.0 / v4.0 多游戏多UID / SRGF / 裸数组 / 去重排序 / 导出回读 / 绝区零六频道');

@@ -20,12 +20,21 @@
       '302': '武器活动祈愿', '500': '集录祈愿'
     },
     hkrpg: { '1': '常驻跃迁', '2': '新手跃迁', '11': '角色活动跃迁', '12': '光锥活动跃迁' },
-    nap: { '1': '常驻频段', '2': '新手频段', '3': '独家频段', '5': '邦布频段' }
+    // UIGF v4 nap 标准枚举 1/2/3/5；102/103 是 2.5 版本后官方 API 新增的复刻频道，
+    // 部分导出工具会直接写这两个值，UIGF v4.2 尚未收录，这里一并认下避免被当成「卡池 102」
+    nap: {
+      '1': '常驻频段', '2': '独家频段', '3': '音擎频段', '5': '邦布频段',
+      '102': '独家重映', '103': '音擎回响'
+    }
   };
 
   // UIGF v3.0 规定：gacha_type 400 与 301 共用保底，统一归到 uigf_gacha_type 301
   var POOL_MERGE = { '400': '301' };
-  var LIMITED_POOLS = { hk4e: ['301', '302', '500'], hkrpg: ['11', '12'], nap: ['3', '5'] };
+  var LIMITED_POOLS = {
+    hk4e: ['301', '302', '500'],
+    hkrpg: ['11', '12'],
+    nap: ['2', '3', '102', '103']
+  };
 
   function normTime(t) {
     if (t === null || t === undefined) return '';
@@ -317,9 +326,18 @@
     return JSON.stringify(doc);
   }
 
+  /** 各游戏 / 卡池的五星硬保底抽数（用于进度条上限，不参与概率推断） */
+  function pityCap(pool) {
+    if (pool.game === 'hk4e') return (pool.key === '302' || pool.key === '500') ? 80 : 90;
+    if (pool.game === 'hkrpg') return pool.key === '12' ? 80 : 90;
+    // 绝区零：音擎频段(3/103) 与邦布频段(5) 80 抽，独家/常驻/独家重映 90 抽
+    if (pool.game === 'nap') return (pool.key === '3' || pool.key === '5' || pool.key === '103') ? 80 : 90;
+    return 90;
+  }
+
   var api = {
     parse: parse, analyze: analyze, exportUigf: exportUigf,
-    poolKeyOf: poolKeyOf, poolLabel: poolLabel,
+    poolKeyOf: poolKeyOf, poolLabel: poolLabel, pityCap: pityCap,
     fmtCount: fmtCount, pct: pct, fixed: fixed, pad2: pad2,
     GAME_NAME: GAME_NAME, POOL_NAME: POOL_NAME
   };
