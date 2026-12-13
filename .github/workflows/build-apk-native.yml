@@ -152,7 +152,7 @@ jobs:
         working-directory: android-native
         run: |
           set -o pipefail
-          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-build.log
+          gradle assembleRelease --no-daemon --stacktrace -Pandroid.useAndroidX=true 2>&1 | tee /tmp/gradle-build.log
 
       - name: 对齐并签名
         working-directory: android-native
@@ -179,12 +179,12 @@ jobs:
         working-directory: android-native
         run: |
           mkdir -p ../dist
-          cp /tmp/gradle-build.log ../dist/ci-build.log 2>/dev/null || true
-          cp /tmp/sign.log ../dist/ci-sign.log 2>/dev/null || true
+          cp /tmp/gradle-build.log "../dist/ci-build-${GITHUB_RUN_NUMBER}.log" 2>/dev/null || true
+          cp /tmp/sign.log "../dist/ci-sign-${GITHUB_RUN_NUMBER}.log" 2>/dev/null || true
           cd ..
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add dist/ci-build.log dist/ci-sign.log || true
+          git add "dist/ci-build-${GITHUB_RUN_NUMBER}.log" "dist/ci-sign-${GITHUB_RUN_NUMBER}.log" || true
           git commit -m "CI 构建日志（失败）" || true
           git push || true
           echo "APK 大小: $(du -h moongazer-mobile.apk | cut -f1)  SHA256: $(cat fingerprint.txt)"
