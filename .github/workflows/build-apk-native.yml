@@ -112,7 +112,7 @@ jobs:
           W=android-native/app/src/main/assets/www
           mkdir -p "$W/icons"
           cp index.html core.js app.js styles.css manifest.webmanifest sw.js "$W/"
-          cp icons/*.png "$W/icons/"
+          cp icons/icon-192.png icons/icon-512.png icons/icon-maskable-512.png "$W/icons/"
           echo "assets 文件数: $(find "$W" -type f | wc -l)"
 
       - name: 注入包名、版本号与 SDK 版本

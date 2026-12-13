@@ -243,3 +243,14 @@ python3 build-single.py   # 改完源码后重新生成单文件版
 ---
 
 本目录代码可自由修改使用；UIGF / SRGF 规范版权归 UIGF-Org，格式说明见 <https://uigf.org>。
+
+
+## 图标
+
+桌面图标用选中的星盘图案（细线双轨道 + 金色八角星），源图归档在 `design/source.png`。
+
+- PWA：`icons/icon-192.png`、`icon-512.png`、`icon-maskable-512.png`
+- Android：`mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher.png` 与 `ic_launcher_round.png`
+- Android 8+ 自适应：`mipmap-anydpi-v26/ic_launcher.xml`，前景 `ic_launcher_foreground.png`，背景色 `values/colors.xml`
+
+MIUI 14 会把图标裁成圆形/圆角，所以图案居中且四周留足安全区；maskable 与自适应前景分别缩到 82% / 62%。换配色或重生成：`python3 make-icons.py design/source.png`。
