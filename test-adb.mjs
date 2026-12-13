@@ -56,3 +56,28 @@ assert.equal(MG.pityCap(a.pools.find(x => x.key === '3')), 80);
 assert.equal(a.r4, 4, '数字 rank_type 应被当四星');
 
 console.log('✅ ADB 链路通过：三游戏官方端点 / nap 频道映射 / 自动填参三项 / Shizuku 调用 / 数字 rank_type 兼容');
+
+// ---- salt 形态判据：类名不能当盐，真盐不能因「无数字」被排除 ----
+{
+  const CLASS_WORDS = ['Impl','Configuration','Content','Activity','Manager','Provider','Service','Fragment','Application','Context','Listener','Adapter','Callback','Builder','Factory','Helper','Utils','Client','Handler','Receiver','Receive','Preference','Resource','Drawable','Inflater','Compat','Delegate','Observer','Registry','Controller','Repository','ViewModel','Lifecycle','Intent','Bundle','Parcel','Thread','Task'];
+  const looks = (s) => {
+    if (!s || s.length !== 32 || !/^[A-Za-z0-9]{32}$/.test(s)) return false;
+    let upper=false, lower=false, switches=0, runLower=0, maxRunLower=0, prev='';
+    for (let i=0;i<s.length;i++){
+      const c=s[i], cu=/[A-Z]/.test(c), cl=/[a-z]/.test(c);
+      if (cu){upper=true;runLower=0;} else if(cl){lower=true;runLower++;maxRunLower=Math.max(maxRunLower,runLower);} else if(/[0-9]/.test(c)){runLower=0;} else return false;
+      if (i>0){const pu=/[A-Z]/.test(prev), pl=/[a-z]/.test(prev); if((cu&&pl)||(cl&&pu)) switches++;}
+      prev=c;
+    }
+    if(!upper||!lower) return false;
+    if(maxRunLower>=5||switches<6) return false;
+    for(const w of CLASS_WORDS) if(s.includes(w)) return false;
+    return !/^[0-9a-fA-F]+$/.test(s);
+  };
+  assert.equal(looks('7ReceiveContentConfigurationImpl'), false, '类名误判成 salt');
+  assert.equal(looks('GuODIETRPuJxpiUQoZairQxHtmzZKYFl'), true, '纯字母真盐被误排除');
+  assert.equal(looks('ACDpsiiEFSqqLiEpzXMuXNsLNqGkrIQc'), true, '纯字母真盐被误排除(2)');
+  assert.equal(looks('xV8v4Qu54lUKrEYFZkJhB8cuOh9Asafs'), true, '带数字真盐被误排除');
+  assert.equal(looks('t0qEgfub6cvueAPgR5m9aQWWVciEer7v'), true, '带数字真盐被误排除(2)');
+  console.log('✅ salt 形态判据：类名被挡、四类真盐保留');
+}

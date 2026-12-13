@@ -182,6 +182,10 @@ python3 build-single.py   # 改完源码后重新生成单文件版
 
 > **登录页打不开 / 被挡住**：早期版本把登录 WebView 固定 280dp 塞在滚动布局里，验证码框和登录按钮被裁在可视区外。现在点「🌐 登录米游社（整页）」会开一个整屏对话框，WebView 占满剩余高度、页面自己能滚；底部有「读取登录态并关闭」和「关闭」。UA 也改成了手机 Chrome，避免米游社只渲染半屏。没读到登录态就点开始同步会直接提示先登录，不再抛 `retcode=-100`。
 
+> **自动填好了一串像类名的 salt（例如 `7ReceiveContentConfigurationImpl`）**：旧启发式「32 位 + 大小写 + 必须含数字」既排除了真盐（部分版本 salt 全是字母），又把 dex 里的类名常量当成了盐；实测没通过时还会把首个候选写进配置。现在改成形态判据：大小写切换 ≥6、无 5+ 连续小写、不含 `Impl`/`Configuration`/`Receive` 等类名片段、非纯 hex；**实测没通过的候选一律清空**，不会留在配置里。`x-rpc-app_version` 必须和 salt 同版本，两者对不上签名照样过不了。
+>
+> **截图里 Cookie 只有 `_MHYUUID` / `DEVICEFP*` / `mi18nLang`**：这些是设备指纹和语言标记，**一个登录 token 都没有**，所以"还没登录态"不是误报。米游社页面能显示个人页，不等于登录 Cookie 写进了 `CookieManager` 可读的域；Web 登录通常也只给 `ltoken`/`cookie_token`，不给 `stoken`，而 `genAuthKey` 和 DS 接口要 stoken。状态栏现在会明确区分这两种情况。
+
 > **显示「自动获取失败」时看这里**：状态栏会写明卡在哪一步（读取版本 / 定位安装包 / 扫描 / 实测）和具体原因。常见三种：
 > ① Shizuku 没启动或没授权 → 先装 Shizuku 用无线调试启动，再点「① 申请 Shizuku 授权」；MIUI 还要开「USB 调试（安全设置）」。
 > ② 手机没装米游社 App → `pm path` 找不到 APK，自然扫不出 salt。

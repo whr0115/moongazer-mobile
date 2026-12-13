@@ -70,12 +70,52 @@ final class HoyoConfig {
                 .apply();
     }
 
+    /** 常见 Android/Java 类名片段：32 位随机 salt 不会含这些可读单词 */
+    private static final String[] CLASS_WORDS = {
+        "Impl", "Configuration", "Content", "Activity", "Manager", "Provider",
+        "Service", "Fragment", "Application", "Context", "Listener", "Adapter",
+        "Callback", "Builder", "Factory", "Helper", "Utils", "Client", "Handler",
+        "Receiver", "Receive", "Preference", "Resource", "Drawable", "Inflater",
+        "Compat", "Delegate", "Observer", "Registry", "Controller", "Repository",
+        "ViewModel", "Lifecycle", "Intent", "Bundle", "Parcel", "Thread", "Task"
+    };
+
+    /**
+     * 32 位随机盐的形态判据。
+     * 之前「必须含数字」既排除了真盐（有的 32 位盐全是字母），
+     * 又放进了 7ReceiveContentConfigurationImpl 这种类名 —— 那不是 salt。
+     */
+    static boolean looksLikeSalt(String s) {
+        if (s == null || s.length() != 32 || !s.matches("[A-Za-z0-9]{32}")) return false;
+        boolean upper = false, lower = false;
+        int switches = 0, runLower = 0, maxRunLower = 0;
+        char prev = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            boolean cu = c >= 'A' && c <= 'Z', cl = c >= 'a' && c <= 'z';
+            if (cu) { upper = true; runLower = 0; }
+            else if (cl) { lower = true; runLower++; maxRunLower = Math.max(maxRunLower, runLower); }
+            else if (c >= '0' && c <= '9') runLower = 0;   // 数字打断连续小写
+            else return false;
+            if (i > 0) {
+                boolean pu = prev >= 'A' && prev <= 'Z', pl = prev >= 'a' && prev <= 'z';
+                if ((cu && pl) || (cl && pu)) switches++;
+            }
+            prev = c;
+        }
+        if (!upper || !lower) return false;
+        if (maxRunLower >= 5) return false;      // 类名里常有 5+ 连续小写
+        if (switches < 6) return false;          // 真盐大小写交替频繁
+        for (String w : CLASS_WORDS) if (s.contains(w)) return false;
+        return !s.matches("[0-9a-fA-F]+");       // 纯 hex 多半是哈希
+    }
+
     /** 缺哪些必填项就列出来，供 UI 直接显示 */
     static String missing(Context c) {
         StringBuilder sb = new StringBuilder();
         if (!HoyoCookie.hasLoginToken(cookie(c)))
             sb.append("· 米游社登录态 Cookie（点「🌐 登录米游社（整页）」登录后读取）\n");
-        if (salt(c).isEmpty()) sb.append("· DS 签名 salt（对应米游社当前版本）\n");
+        if (!looksLikeSalt(salt(c))) sb.append("· DS 签名 salt（32 位大小写随机串，类名不是 salt）\n");
         if (appVersion(c).isEmpty()) sb.append("· x-rpc-app_version（要与 salt 同版本）\n");
         if (deviceFp(c).isEmpty()) sb.append("· x-rpc-device_fp 设备指纹\n");
         return sb.toString();

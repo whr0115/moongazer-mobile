@@ -96,11 +96,15 @@ final class HoyoAutoConfig {
                 step = "实测验证候选 salt";
                 p("用真实请求验证 " + candidates.size() + " 个候选…");
                 String hit = verifySalt();
-                if (hit != null) { candidates.clear(); candidates.add(hit); }
+                candidates.clear();
+                if (hit != null) candidates.add(hit);   // 只留实测通过的，绝不把误判候选写进配置
                 finish(hit != null ? "已实测验证 salt ✅"
-                        : "候选已自动填入，但实测没通过：确认米游社已登录、且版本与 salt 对应。", problems);
+                        : "没实测出可用 salt，已清空候选（不会拿类名当盐）。"
+                        + "确认米游社登录态里有 stoken、版本与 salt 对应；"
+                        + "或直接走「📡 抓抽卡链接取全量记录」，那条不需要 salt。", problems);
             } else {
-                finish("已自动填入首个候选 salt；登录米游社后会自动实测校正。", problems);
+                // 没登录态就没法实测，先给候选但明确标注未验证
+                finish("已填入候选 salt（未实测）：登录米游社并读取登录态后再点一次自动获取。", problems);
             }
         } catch (Throwable t) {
             String m = t.getMessage() == null ? t.toString() : t.getMessage();
@@ -112,7 +116,9 @@ final class HoyoAutoConfig {
     }
 
     private void finish(String note, List<String> problems) {
-        String salt = candidates.isEmpty() ? HoyoConfig.salt(ctx) : candidates.get(0);
+        String saved = HoyoConfig.salt(ctx);
+        String salt = candidates.isEmpty()
+                ? (HoyoConfig.looksLikeSalt(saved) ? saved : "") : candidates.get(0);
         if (version.isEmpty()) version = HoyoConfig.appVersion(ctx);
         if (fp.isEmpty()) fp = HoyoConfig.deviceFp(ctx);
         if (!HoyoCookie.hasLoginToken(cookie)) cookie = HoyoConfig.cookie(ctx);
@@ -187,7 +193,7 @@ final class HoyoAutoConfig {
     /**
      * 从 APK 里解压 classes*.dex，流式扫 [A-Za-z0-9]{32} 候选。
      * APK 中 dex 是 deflate 压缩的，直接扫原始字节什么都扫不到，必须先解压。
-     * 不解析 dex 结构，只做启发式：要求大小写 + 数字混合，再用真实请求定夺。
+     * 不解析 dex 结构，只做形态启发式（HoyoConfig.looksLikeSalt），再用真实请求定夺。
      */
     static List<String> saltCandidates(InputStream raw) throws Exception {
         Set<String> out = new LinkedHashSet<>();
@@ -225,7 +231,7 @@ final class HoyoAutoConfig {
                 } else {
                     if (run.length() == 32) {
                         String v = run.toString();
-                        if (v.matches(".*[a-z].*") && v.matches(".*[A-Z].*") && v.matches(".*[0-9].*")) out.add(v);
+                        if (HoyoConfig.looksLikeSalt(v)) out.add(v);
                     }
                     run.setLength(0);
                 }
@@ -235,16 +241,13 @@ final class HoyoAutoConfig {
     }
 
     private static int score(String s) {
-        // salt 通常是大小写+数字混合的随机串；像 SHA/Base64/包名的降权
-        int v = 0;
-        if (s.matches(".*[A-Z].*") && s.matches(".*[a-z].*")) v += 2;
-        if (s.matches(".*[0-9].*")) v += 2;
-        if (s.matches("[0-9a-fA-F]+")) v -= 3;   // 纯 hex，多半是哈希
-        return v;
+        // 含数字的略靠前（部分版本 salt 带数字），但形态判据已挡掉类名/哈希
+        return s.matches(".*[0-9].*") ? 1 : 0;
     }
 
     /** 用候选 salt 打一次角色查询，retcode=0 即签名正确 */
     private String verifySalt() {
+        if (!HoyoCookie.hasLoginToken(cookie)) return null;   // 没登录态，实测无意义
         for (int i = 0; i < Math.min(candidates.size(), 12); i++) {
             String s = candidates.get(i);
             try {
