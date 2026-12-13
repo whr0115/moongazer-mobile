@@ -20,3 +20,4 @@ CI 触发标记
 第 14 次触发：加固签名步骤，避免 SIGPIPE 误判。
 第 15 次触发：启用 AndroidX，修复编译退出码。
 第 16 次触发：命令行强制 AndroidX，日志按 run 编号落盘。
+第 17 次触发：minSdk 24 匹配 Shizuku API 依赖。
