@@ -146,8 +146,8 @@ python3 build-single.py   # 改完源码后重新生成单文件版
 
 导入页顶部做了「两步拿到记录」：
 
-1. **① 打开 feixiaoqiu.com** —— `window.open` 新开标签，本页留在后台，不向对方传任何本机数据。
-2. **② 切回本页** —— `visibilitychange` 检测到从外部标签回来，自动弹出「回来啦？选刚下载的 JSON 就能导入」提示条，一键进导入页并滚到文件选择按钮。
+1. **① 打开 feixiaoqiu.com** —— 原生 APK 走内嵌 WebView（冷启动即自动进入）；PWA / 单文件版回落 `window.open` 新开标签，本页留在后台，不向对方传任何本机数据。
+2. **② 接住后返回** —— APK 内导出文件被直接拦下并自动回本页渲染；PWA 则用 `visibilitychange` 检测到从外部标签回来，弹出提示条一键进导入页。
 
 另外接了三条「把内容递进来」的路：
 
@@ -176,7 +176,7 @@ python3 build-single.py   # 改完源码后重新生成单文件版
 
 网页直接打进 `assets/www/`，从 `file://` 加载 → 完全离线、不需要 https 托管、不需要 assetlinks、本来就没地址栏。
 
-> 边界：路径 ③ 依赖对方页面用 `a.click()` 导出，属于实验增强；默认按钮仍走外部 Chrome（共用登录态），① ② 才是稳定主路径。只放行 `feixiaoqiu.com`，`pushChunk` 仅在内部模式接受，防外部页面伪造。
+> 边界：路径 ③ 依赖对方页面用 `a.click()` 导出，实测非小酋可行，现在是 APK 的默认取数路径；① ② 作为兜底。只放行 `feixiaoqiu.com`，`pushChunk` 仅在内部模式接受，防外部页面伪造；「从浏览器打开」入口已移除。
 
 ## 自建仓库与 CI 出 APK
 
@@ -186,7 +186,7 @@ python3 build-single.py   # 改完源码后重新生成单文件版
 - **不需要也不应该把 GitHub token 交给任何人**。把本目录 `git init` → push 到你自己的仓库即可；CI 用的是仓库 Secrets（`APP_HOST` / `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_PASSWORD`），构建过程不接触你的账号凭据。
 - 顺序：先把 PWA 部署到 https → 配好 4 个 Secrets → Actions 手动触发 → 下载 `app-release-signed.apk` 和 `assetlinks.json` → 把 assetlinks 放到站点 `/.well-known/` 才会隐藏地址栏。
 - APK 是 TWA 外壳，里面不打包网页；改网页直接 push 静态托管即可，不用重新出包。
-- 在 APK 里点「去非小酋」会在 Custom Tab / 外部浏览器打开，切回 APK 后同样会弹「回来啦」提示条。
+- TWA 方案里点「去非小酋」仍会在 Custom Tab / 外部浏览器打开；原生 APK 方案已改为内嵌。
 
 ---
 

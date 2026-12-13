@@ -441,24 +441,16 @@
     return !!(window.MgBridge && typeof window.MgBridge.openInternal === 'function');
   }
 
-  function openFXQ(mode) {
-    // 原生壳里优先走桥：外部浏览器 / 内嵌 WebView 二选一
-    if (window.MgBridge) {
+  /** 唯一取数入口：APK 内一律走内嵌 WebView，导出被接住后自动回到本页渲染 */
+  function openFXQ() {
+    if (hasInternalMode()) {
       try {
-        if (mode === 'internal' && typeof window.MgBridge.openInternal === 'function') {
-          window.MgBridge.openInternal(FXQ_URL);
-          toast('已在 APK 内打开，导出会直接被接住');
-          return;
-        }
-        if (typeof window.MgBridge.openExternal === 'function') {
-          window.MgBridge.openExternal(FXQ_URL);
-          try { sessionStorage.setItem('mg-fxq-opened', '1'); } catch (e) {}
-          toast('已打开非小酋，导出后切回本页');
-          return;
-        }
+        window.MgBridge.openInternal(FXQ_URL);
+        toast('正在进入非小酋，导出后会自动接住并返回');
+        return;
       } catch (e) {}
     }
-    // 普通浏览器：新开标签，本页留后台，不传任何本机数据给对方
+    // 非 APK 环境（PWA / 单文件版）才回落到新开标签
     var win = null;
     try { win = window.open(FXQ_URL, '_blank', 'noopener,noreferrer'); } catch (e) {}
     if (!win) {
@@ -496,7 +488,6 @@
 
     var tab = q.get('tab');
     if (tab && ['home', 'pools', 'records', 'me'].indexOf(tab) >= 0) switchTab(tab);
-    if (q.get('hint') === 'fxq') showBackBar();
 
     var text = (q.get('text') || '').trim();
     var title = (q.get('title') || '').trim();
@@ -535,12 +526,12 @@
   });
   $('#sheetMask').addEventListener('click', function (e) { if (e.target === this) closeSheet(); });
 
-  $('#btnGoFXQ').addEventListener('click', function () { openFXQ('external'); });
-  $('#btnGoFXQHome').addEventListener('click', function () { openFXQ('external'); });
-  var innerBtn = $('#btnGoFXQInner');
-  if (innerBtn && hasInternalMode()) {
-    innerBtn.style.display = '';
-    innerBtn.addEventListener('click', function () { openFXQ('internal'); });
+  $('#btnGoFXQ').addEventListener('click', openFXQ);
+  $('#btnGoFXQHome').addEventListener('click', openFXQ);
+  // 原生 APK 模式下把按钮文案改成「内嵌」语义，不再提供系统浏览器入口
+  if (hasInternalMode()) {
+    var go = $('#btnGoFXQ');
+    if (go) go.textContent = '🌐 进入非小酋取记录（APK 内）';
   }
   $('#backImport').addEventListener('click', function () {
     hideBackBar(); switchTab('me');

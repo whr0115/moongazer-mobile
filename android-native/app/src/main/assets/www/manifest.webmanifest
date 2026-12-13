@@ -35,13 +35,6 @@
       "description": "打开导入页面",
       "url": "./index.html?tab=me",
       "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
-    },
-    {
-      "name": "去取记录",
-      "short_name": "取记录",
-      "description": "打开两步流程，前往非小酋导出 UIGF",
-      "url": "./index.html?tab=me&hint=fxq",
-      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
     }
   ],
   "prefer_related_applications": false

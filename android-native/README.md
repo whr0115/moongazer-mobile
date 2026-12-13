@@ -2,6 +2,9 @@
 
 **这是推荐方案**，和 `android/`（Bubblewrap TWA 外壳）是两条路。
 
+> 启动流程已改为：**冷启动直接进 APK 内嵌的非小酋 → 导出被拦下 → 自动回到祈愿簿并渲染**。
+> 不再有「从浏览器打开」入口；`MgBridge.openExternal` 与实验按钮都已移除。
+
 上一轮说「APK 拿不到下载」只对 TWA 成立：那种壳的页面由 Chrome 渲染，App 只是个 Launcher。
 换成**咱自己写的 WebView 壳**之后，WebView、下载事件、文件 Uri 全在 App 进程里，就能做到你说的：
 
@@ -13,7 +16,7 @@
 | --- | --- | --- |
 | ① `ACTION_VIEW` / `ACTION_SEND` | 点下载完成通知、文件管理器打开/分享 `.json` | **主路径**。ContentResolver 直接读 Uri，无需存储权限 |
 | ② `DOWNLOAD_COMPLETE` 广播 | 系统 DownloadManager 下载完成瞬间 | 自动接住并存进 App 私有 pending，发通知；Chrome 若走自有下载栈则不保证触发 |
-| ③ 内嵌 WebView 拦 blob 下载 | 页面里点「🧪 在 APK 内打开（实验）」 | **字面意义的「打断」**：hook `a[download].click()`，用 FileReader 把 Blob 读成文本回传，浏览器根本不落文件 |
+| ③ 内嵌 WebView 拦 blob 下载 | **冷启动自动进入取数页**（或点「进入非小酋取记录」） | **字面意义的「打断」**：hook `a[download].click()`，用 FileReader 把 Blob 读成文本回传，浏览器根本不落文件 |
 
 三条路拿到文本后统一写 `filesDir/pending.json`，网页侧用 `MgBridge.pendingChunk()` **分片**取回（避开 JS↔Java 跨进程大字符串上限），拼好直接走 `ingest()` 渲染，然后切到概览页。
 
@@ -27,13 +30,19 @@
 - 网页代码只在两处感知壳：`openFXQ()` 优先调 `MgBridge.openExternal/openInternal`，启动时调 `drainPending()`。在普通浏览器里这两个对象不存在，自动回落到原来的 `window.open` + 手动导入，**同一份代码三端通用**。
 - `file://` 下 Service Worker 会自动跳过注册（app.js 已判断），localStorage/IndexedDB 由 `setDomStorageEnabled(true)` 兜住。
 
+## 启动流程
+
+`onCreate` 里：先 `handleIntent()` 接住系统递来的文件 → 若无排队文件且是冷启动，直接 `openInternalHome()` 加载 `https://feixiaoqiu.com`（内嵌）；否则加载本地主页面。
+`pushDone()` 收到导出文本 → 写 pending → `backToLocal()` → 本地页 `onPageFinished` 触发 `drainToWeb()` → 网页分片取回并渲染。
+从通知 / 分享带文件启动、或取数页主文档加载失败时，都会优先回主页面，不会卡在空白页。按系统返回键也可随时回祈愿簿。
+
 ## 深度集成模式（③）的边界，先说清
 
 内嵌打开 `feixiaoqiu.com` 是在**咱的 WebView** 里跑第三方页面：
 
 - 已实现 `onShowFileChooser`，对方页面若要从相册选扫码截图能正常弹文件选择。
 - 拦下载靠 hook `URL.createObjectURL` + `HTMLAnchorElement.prototype.click`，前提是对方导出时调 `a.click()`。若对方改成 `dispatchEvent(new MouseEvent('click'))`、或用服务端直出 JSON 链接，hook 会漏 → 此时 `DownloadListener` 会提示走 ①，不会假装成功。
-- 第三方站点可能对非 Chrome 的 WebView 有兼容/风控差异。所以**默认按钮仍是「打开 feixiaoqiu.com」（外部浏览器，共用 Chrome 登录态）**，实验按钮只在 APK 内显示。
+- 第三方站点可能对非 Chrome 的 WebView 有兼容/风控差异；实测非小酋在 APK 内打开可行，所以现在**这是唯一且默认的取数路径**，主页面里也不再放行任何外链到系统浏览器。
 - 只放行 `feixiaoqiu.com`：`openInternal()` 在原生侧做了 host 白名单，`pushChunk/pushDone` 只在内嵌模式接受，避免外部页面借桥伪造数据。
 
 ## 出包步骤
@@ -55,9 +64,9 @@
 
 ## 装完之后怎么用
 
-- 最稳：点「打开 feixiaoqiu.com」→ 扫码/链接导入 → 导出 UIGF JSON → 点系统下载完成通知（或文件管理器「分享 → 望月祈愿簿」）→ **切回 APK 就已经渲染好了**。
-- 最自动：若浏览器走系统 DownloadManager，下载完成广播会直接接住并发通知，连点都不用点。
-- 最一体：点「🧪 在 APK 内打开（实验）」，全程不出 APK，导出时文件不落盘，直接回传渲染。
+- 默认流程：**打开 APK 就是非小酋** → 扫码/链接导入 → 导出 UIGF JSON → 文件被直接拦下 → **自动回到祈愿簿并渲染好**，全程不出 APK。
+- 手动补充：从下载通知点开、或文件管理器「分享 → 望月祈愿簿」，也会直接启动/切回并渲染。
+- 自动补充：走系统 DownloadManager 时，下载完成广播会接住并发通知。
 
 ## 和 TWA 方案怎么选
 
@@ -66,7 +75,7 @@
 | 网页放哪 | 打进 APK，离线 | 线上 https，需托管 |
 | 地址栏 | 本来就没有 | 要 assetlinks 校验才隐藏 |
 | 接下载文件 | ✅ 原生能力 | ❌ Chrome 进程里拿不到 |
-| 登录态 | 取数走外部 Chrome 仍共用 | 与 Chrome 共用 |
+| 登录态 | 内嵌 WebView 独立（实测可用） | 与 Chrome 共用 |
 | 改网页 | 要重新出 APK | push 静态托管即可 |
 | 上架 Play | 普通 APK/AAB | TWA 标准路径 |
 
@@ -74,7 +83,7 @@
 
 ## 已知限制
 
-- ③ 依赖对方页面导出实现，属于实验增强；①②才是稳定主路径。
+- ③ 依赖对方页面用 `a.click()` 导出；实测非小酋可行，①②仍作为兜底保留。
 - `POST` 形式的二进制文件分享静态网页接不住，这里全部走 `content://` Uri 读文本。
 - Android 13+ 不给通知权限时，只是没有提醒，接文件功能照常。
 - 沙盒里没有 Android SDK，**没法真机编译验证**；工程按 AGP 8.5.2 + Gradle 8.7 + JDK 17 写，CI 上会用 `gradle assembleRelease` → `zipalign` → `apksigner` 出包并 `apksigner verify` 自检。

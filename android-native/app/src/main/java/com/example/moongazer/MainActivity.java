@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
 
     private static final String LOCAL_URL = "file:///android_asset/www/index.html";
     private static final String FXQ_HOST = "feixiaoqiu.com";
+    private static final String FXQ_URL = "https://feixiaoqiu.com";
     private static final String PREF = "mg";
     private static final int FILE_REQ = 1001;
     private static final int CHUNK = 60000;
@@ -95,8 +96,20 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         createChannel();
         buildWebView();
-        web.loadUrl(LOCAL_URL);
         handleIntent(getIntent());
+        // 冷启动直接进内嵌取数页；接住导出文件后 pushDone 会自动回到本地主页面渲染。
+        // 例外：从通知 / 系统分享带文件进来，或已有排队文件时，优先回主页面把数据画出来。
+        if (savedInstanceState == null && Inbox.size(this) == 0) {
+            openInternalHome();
+        } else {
+            web.loadUrl(LOCAL_URL);
+        }
+    }
+
+    private void openInternalHome() {
+        internalMode = true;
+        webReady = false;
+        web.loadUrl(FXQ_URL);
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -153,10 +166,20 @@ public class MainActivity extends Activity {
                 // 主页面里的外链一律交给系统浏览器（含米游社/扫码等外部流程）
                 if (url != null && url.startsWith("file:///android_asset/")) return false;
                 if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
-                    if (webReady) { openExternal(url); return true; }
-                    return false; // 内嵌模式下允许页面自身跳转
+                    if (webReady) return true;  // 主页面不放行外链，取数只在内嵌页里走
+                    return false;               // 内嵌模式下允许页面自身跳转
                 }
                 return false;
+            }
+
+            @Override
+            public void onReceivedError(WebView view, android.webkit.WebResourceRequest req,
+                                        android.webkit.WebResourceError err) {
+                // 取数页主文档加载失败（断网等）时别卡在空白页，直接回主页面
+                if (Build.VERSION.SDK_INT >= 23 && req != null && req.isForMainFrame() && internalMode) {
+                    toast("取数页加载失败，已回到祈愿簿");
+                    backToLocal();
+                }
             }
         });
 
@@ -203,6 +226,8 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleIntent(intent);
+        // 正在取数页时收到系统递来的文件：立刻回主页面渲染
+        if (internalMode && pendingSize() > 0) backToLocal();
     }
 
     @Override
@@ -301,37 +326,18 @@ public class MainActivity extends Activity {
         main.post(() -> Toast.makeText(this, s, Toast.LENGTH_LONG).show());
     }
 
-    private void openExternal(String url) {
-        try {
-            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-        } catch (Exception e) { toast("打不开浏览器"); }
-    }
-
     /* ---------------- 网页 ↔ 原生 桥 ---------------- */
 
     private class Bridge {
 
-        /** 取数页走系统浏览器：最稳，登录态与 Chrome 共用 */
-        @JavascriptInterface
-        public void openExternal(String url) {
-            if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) return;
-            main.post(() -> MainActivity.this.openExternal(url));
-        }
-
         /**
-         * 深度集成：在 APK 自己的 WebView 里打开取数页。
-         * 仅放行非小酋，避免外部页面借桥乱跳。
+         * 唯一的取数入口：在 APK 自己的 WebView 里打开取数页。
+         * 仅放行非小酋，避免外部页面借桥乱跳；冷启动也走这个方法。
          */
         @JavascriptInterface
         public void openInternal(String url) {
             if (url == null || !url.contains(FXQ_HOST)) return;
-            main.post(() -> {
-                internalMode = true;
-                webReady = false;
-                web.loadUrl(url);
-            });
+            main.post(MainActivity.this::openInternalHome);
         }
 
         /** 内嵌页拦到 blob 下载后分片回传（只在内嵌模式接受，防伪造） */
