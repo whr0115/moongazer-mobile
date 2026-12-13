@@ -30,6 +30,7 @@ import rikka.shizuku.Shizuku;
 public class RecordSyncActivity extends Activity {
 
     private WebView loginWeb;
+    private android.app.Dialog loginDialog;
     private TextView status;
     private EditText etCookie, etSalt, etVersion, etFp;
     private Button btnSync, btnAuto, btnAdb, btnGrant;
@@ -46,7 +47,6 @@ public class RecordSyncActivity extends Activity {
         super.onCreate(b);
         setTitle("取数与同步");
         setContentView(buildUi());
-        loadLogin();
         try { Shizuku.addRequestPermissionResultListener(permListener); } catch (Throwable ignored) {}
         refreshShizuku();
         refreshGameButtons();
@@ -64,6 +64,7 @@ public class RecordSyncActivity extends Activity {
 
     @Override protected void onDestroy() {
         try { Shizuku.removeRequestPermissionResultListener(permListener); } catch (Throwable ignored) {}
+        try { if (loginDialog != null && loginDialog.isShowing()) loginDialog.dismiss(); } catch (Throwable ignored) {}
         super.onDestroy();
     }
 
@@ -117,9 +118,9 @@ public class RecordSyncActivity extends Activity {
         sc.addView(root, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        root.addView(label("📡 从米游社战绩接口同步绝区零", 17, 0xFFEEF1F8));
+        root.addView(label("📡 米游社一键同步与 ADB 取数", 17, 0xFFEEF1F8));
         TextView tip = label(
-                "① 在下方登录米游社（扫码 / 短信）→ ② 点「读取当前登录态」\n" +
+                "① 点「登录米游社」→ ② 登录成功后点「读取当前登录态」\n" +
                 "③ 填 DS 参数 → ④ 点「开始同步」，拉完自动回祈愿簿渲染\n\n" +
                 "只请求米哈游官方域名；登录态仅存本机、不上传第三方。\n" +
                 "salt / app_version / device_fp 随米游社版本变化，失效时改这里即可，不必重编译 APK。\n" +
@@ -127,17 +128,11 @@ public class RecordSyncActivity extends Activity {
                 11.5f, 0xFFA3ACC2);
         root.addView(tip);
 
-        loginWeb = new WebView(this);
-        WebSettings s = loginWeb.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setUseWideViewPort(true);
-        s.setLoadWithOverviewMode(false);
-        loginWeb.setWebViewClient(new WebViewClient());
-        CookieManager cm = CookieManager.getInstance();
-        cm.setAcceptThirdPartyCookies(loginWeb, true);
-        root.addView(loginWeb, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(280)));
+        // 登录页改成整屏对话框：之前固定 280dp 塞在 ScrollView 里，
+        // 验证码输入框和登录按钮被裁在可视区外，看起来像"被挡住"。
+        Button btnLogin = button("🌐 登录米游社（整页）", true);
+        btnLogin.setOnClickListener(v -> openLoginDialog());
+        root.addView(btnLogin);
 
         Button btnRead = button("🔑 读取当前登录态 Cookie", false);
         btnRead.setOnClickListener(v -> readCookie());
@@ -222,6 +217,13 @@ public class RecordSyncActivity extends Activity {
         });
         btnSync.setOnClickListener(v -> {
             saveConfig();
+            String ck = HoyoConfig.cookie(this);
+            if (ck == null || !(ck.toLowerCase().contains("stoken=") || ck.toLowerCase().contains("ltoken=")
+                    || ck.toLowerCase().contains("cookie_token="))) {
+                setStatus("还没登录态：先点「🌐 登录米游社（整页）」，登录后点「🔑 读取当前登录态 Cookie」", 0xFFFF8C8C);
+                toast("先登录米游社再同步");
+                return;
+            }
             setStatus("准备同步…", 0xFFF5C96B);
             btnSync.setEnabled(false);
             new HoyoRecordSync(this, selectedGame, new HoyoRecordSync.Callback() {
@@ -297,7 +299,55 @@ public class RecordSyncActivity extends Activity {
         return sc;
     }
 
-    private void loadLogin() {
+    /** 整屏登录：WebView 占满剩余高度，页面自己能滚，不会被下面的控件裁掉 */
+    @SuppressLint("SetJavaScriptEnabled")
+    private void openLoginDialog() {
+        if (loginDialog != null && loginDialog.isShowing()) return;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundColor(0xFF0F1117);
+
+        TextView title = label("米游社登录 · 完成后点底部读取登录态", 14, 0xFFEEF1F8);
+        title.setPadding(dp(14), dp(12), dp(14), dp(8));
+        box.addView(title);
+
+        loginWeb = new WebView(this);
+        WebSettings s = loginWeb.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(false);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        // 默认 WebView UA 带 wv，米游社登录页容易只渲染半屏；用手机 Chrome UA
+        s.setUserAgentString("Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 "
+                + "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+        loginWeb.setWebViewClient(new WebViewClient());
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptThirdPartyCookies(loginWeb, true);
+        box.addView(loginWeb, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));   // weight 撑满剩余高度
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(dp(10), dp(8), dp(10), dp(10));
+        Button bRead = button("🔑 读取登录态并关闭", true);
+        bRead.setOnClickListener(v -> { readCookie(); if (loginDialog != null) loginDialog.dismiss(); });
+        Button bClose = button("关闭", false);
+        bClose.setOnClickListener(v -> { if (loginDialog != null) loginDialog.dismiss(); });
+        row.addView(bRead, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
+        row.addView(bClose, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        box.addView(row);
+
+        android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen);
+        d.setContentView(box);
+        if (d.getWindow() != null) {
+            d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+        d.setOnDismissListener(x -> loginWeb = null);
+        loginDialog = d;
+        d.show();
         loginWeb.loadUrl(HoyoConfig.LOGIN_URL);
     }
 
@@ -323,7 +373,7 @@ public class RecordSyncActivity extends Activity {
         }
         String cookie = sb.toString().trim();
         if (cookie.isEmpty()) {
-            toast("还没读到 Cookie，先在上方登录页完成登录");
+            toast("还没读到 Cookie，先点「登录米游社」完成登录");
             setStatus("未读到登录态，先登录米游社", 0xFFFF8C8C);
             return;
         }
@@ -357,7 +407,10 @@ public class RecordSyncActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (loginWeb.canGoBack()) { loginWeb.goBack(); return; }
+        if (loginDialog != null && loginDialog.isShowing()) {
+            if (loginWeb != null && loginWeb.canGoBack()) { loginWeb.goBack(); return; }
+            loginDialog.dismiss(); return;
+        }
         super.onBackPressed();
     }
 }
