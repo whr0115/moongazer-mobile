@@ -34,7 +34,12 @@
 
 ## 三游戏数据来源
 
-APK 的解析层支持 `hk4e` / `hkrpg` / `nap` 三分区。内嵌取数页只覆盖原神与星铁（取数站目前不导出绝区零），绝区零靠 `ACTION_VIEW` / `ACTION_SEND` 接收电脑端导出的 UIGF v4 `nap` 文件，接住后同样自动渲染，不需要额外改壳。详见根目录 `README.md` 的「米家三件套」。
+APK 的解析层支持 `hk4e` / `hkrpg` / `nap` 三分区。内嵌取数页只覆盖原神与星铁（取数站目前不导出绝区零）。绝区零有两条路：
+
+- **战绩接口（纯手机端）**：`RecordSyncActivity` 登录米游社拿 Cookie → `HoyoRecordSync` 调 `gacha_record` 六频道分页 → 本地组装 UIGF v4 `nap` → `Inbox.write()` → 复用既有分片渲染通道。`HoyoConfig` 把 DS salt / app_version / device_fp 做成运行时可配置（这些值随米游社版本变化，也是 HoYoGet 停更失效的地方）。
+- **`ACTION_VIEW` / `ACTION_SEND`**：接住电脑端导出的 UIGF v4 `nap` 文件，同样自动渲染。
+
+两条路终点都是 `Inbox`，网页侧完全不用改。详见根目录 `README.md` 的「米家三件套」。
 
 ## 启动流程
 

@@ -256,6 +256,7 @@ public class MainActivity extends Activity {
         handleIntent(intent);
         // 正在取数页时收到系统递来的文件：立刻回主页面渲染
         if (internalMode && pendingSize() > 0) backToLocal();
+        else if (pendingSize() > 0) main.postDelayed(this::drainToWeb, 260);
     }
 
     @Override
@@ -367,6 +368,13 @@ public class MainActivity extends Activity {
         public void openInternal(String url) {
             if (url == null || !url.contains(FXQ_HOST)) return;
             main.post(MainActivity.this::openInternalHome);
+        }
+
+        /** 绝区零：米游社战绩接口同步页（只在 APK 内可用） */
+        @JavascriptInterface
+        public void openRecordSync() {
+            main.post(() -> startActivity(
+                    new Intent(MainActivity.this, RecordSyncActivity.class)));
         }
 
         /** 内嵌页拦到 blob 下载后分片回传（只在内嵌模式接受，防伪造） */

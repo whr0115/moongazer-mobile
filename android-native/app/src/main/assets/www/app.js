@@ -560,6 +560,12 @@
     var go = $('#btnGoFXQ');
     if (go) go.textContent = '🌐 前往记录站取数（APK 内）';
   }
+  // 战绩同步入口只在原生 APK 里出现（PWA 没有对应的原生能力）
+  if (window.MgBridge && typeof window.MgBridge.openRecordSync === 'function') {
+    var sw = $('#syncWrap'), sb = $('#btnRecordSync');
+    if (sw) sw.style.display = 'block';
+    if (sb) sb.addEventListener('click', function () { window.MgBridge.openRecordSync(); });
+  }
   $('#backImport').addEventListener('click', function () {
     hideBackBar(); switchTab('me');
     setTimeout(function () { $('#btnPick').scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 120);

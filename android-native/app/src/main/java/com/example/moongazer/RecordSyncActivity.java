@@ -1,0 +1,228 @@
+package com.example.moongazer;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.CookieManager;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/**
+ * 绝区零战绩同步页：登录米游社 → 读登录态 → 调战绩接口 → 写 Inbox → 回主页面渲染。
+ *
+ * 不碰密码框内容、不把 Cookie 发到任何非米哈游域名；Cookie 只存本 App 私有配置。
+ */
+public class RecordSyncActivity extends Activity {
+
+    private WebView loginWeb;
+    private TextView status;
+    private EditText etCookie, etSalt, etVersion, etFp;
+    private Button btnSync;
+    private boolean done = false;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        setTitle("绝区零 · 米游社战绩同步");
+        setContentView(buildUi());
+        loadLogin();
+    }
+
+    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+
+    private TextView label(String s, float size, int color) {
+        TextView t = new TextView(this);
+        t.setText(s); t.setTextSize(size); t.setTextColor(color);
+        t.setPadding(0, dp(4), 0, dp(4));
+        return t;
+    }
+
+    private EditText field(String hint, boolean multiline) {
+        EditText e = new EditText(this);
+        e.setHint(hint); e.setTextSize(12);
+        e.setInputType(InputType.TYPE_CLASS_TEXT |
+                (multiline ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
+        e.setBackgroundColor(0xFF222736);
+        e.setTextColor(0xFFEEF1F8);
+        e.setHintTextColor(0xFF6F7893);
+        e.setPadding(dp(10), dp(8), dp(10), dp(8));
+        if (multiline) { e.setMinLines(2); e.setMaxLines(4); }
+        return e;
+    }
+
+    private Button button(String s, boolean primary) {
+        Button b = new Button(this);
+        b.setText(s); b.setAllCaps(false); b.setTextSize(13);
+        b.setBackgroundColor(primary ? 0xFF8EA6FF : 0xFF222736);
+        b.setTextColor(primary ? 0xFF101526 : 0xFFEEF1F8);
+        return b;
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private View buildUi() {
+        ScrollView sc = new ScrollView(this);
+        sc.setBackgroundColor(0xFF0F1117);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(14), dp(12), dp(14), dp(28));
+        sc.addView(root, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        root.addView(label("📡 从米游社战绩接口同步绝区零", 17, 0xFFEEF1F8));
+        TextView tip = label(
+                "① 在下方登录米游社（扫码 / 短信）→ ② 点「读取当前登录态」\n" +
+                "③ 填 DS 参数 → ④ 点「开始同步」，拉完自动回祈愿簿渲染\n\n" +
+                "只请求米哈游官方域名；登录态仅存本机、不上传第三方。\n" +
+                "salt / app_version / device_fp 随米游社版本变化，失效时改这里即可，不必重编译 APK。\n" +
+                "若登录页被设备验证挡住，可把已登录米游社的 Cookie 手动粘进下面的框。",
+                11.5f, 0xFFA3ACC2);
+        root.addView(tip);
+
+        loginWeb = new WebView(this);
+        WebSettings s = loginWeb.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(false);
+        loginWeb.setWebViewClient(new WebViewClient());
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptThirdPartyCookies(loginWeb, true);
+        root.addView(loginWeb, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(280)));
+
+        Button btnRead = button("🔑 读取当前登录态 Cookie", false);
+        btnRead.setOnClickListener(v -> readCookie());
+        root.addView(btnRead);
+
+        status = label("就绪", 12, 0xFF6FD6A8);
+        root.addView(status);
+
+        root.addView(label("登录态 Cookie", 12, 0xFFA3ACC2));
+        etCookie = field("stoken=...; ltuid=...; ltoken=...", true);
+        root.addView(etCookie);
+
+        root.addView(label("DS 签名 salt（当前米游社版本）", 12, 0xFFA3ACC2));
+        etSalt = field("LK2 salt", false);
+        root.addView(etSalt);
+
+        root.addView(label("x-rpc-app_version（需与 salt 同版本）", 12, 0xFFA3ACC2));
+        etVersion = field("例如 2.xx.x", false);
+        root.addView(etVersion);
+
+        root.addView(label("x-rpc-device_fp", 12, 0xFFA3ACC2));
+        etFp = field("设备指纹", false);
+        root.addView(etFp);
+
+        // 回填已保存的配置
+        etCookie.setText(HoyoConfig.cookie(this));
+        etSalt.setText(HoyoConfig.salt(this));
+        etVersion.setText(HoyoConfig.appVersion(this));
+        etFp.setText(HoyoConfig.deviceFp(this));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        Button btnSave = button("保存参数", false);
+        btnSync = button("开始同步", true);
+        row.addView(btnSave, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(btnSync, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(row);
+
+        btnSave.setOnClickListener(v -> {
+            saveConfig();
+            toast("参数已保存到本机");
+        });
+        btnSync.setOnClickListener(v -> {
+            saveConfig();
+            setStatus("准备同步…", 0xFFF5C96B);
+            btnSync.setEnabled(false);
+            new HoyoRecordSync(this, new HoyoRecordSync.Callback() {
+                @Override public void onProgress(String m) { runOnUiThread(() -> setStatus(m, 0xFFF5C96B)); }
+                @Override public void onDone(String json) { runOnUiThread(() -> finishWith(json)); }
+                @Override public void onError(String m) {
+                    runOnUiThread(() -> {
+                        setStatus("同步失败：" + m, 0xFFFF8C8C);
+                        btnSync.setEnabled(true);
+                    });
+                }
+            }).run();
+        });
+        return sc;
+    }
+
+    private void loadLogin() {
+        loginWeb.loadUrl(HoyoConfig.LOGIN_URL);
+    }
+
+    private void saveConfig() {
+        HoyoConfig.save(this, etSalt.getText().toString(), etVersion.getText().toString(),
+                etFp.getText().toString(), etCookie.getText().toString());
+    }
+
+    private void readCookie() {
+        CookieManager cm = CookieManager.getInstance();
+        StringBuilder sb = new StringBuilder();
+        // 登录态通常挂在 .mihoyo.com，几个常见域都取一遍再去重
+        String[] hosts = {"https://user.mihoyo.com", "https://api-takumi.mihoyo.com",
+                "https://www.miyoushe.com", "https://webstatic.mihoyo.com"};
+        java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
+        for (String h : hosts) {
+            String c = cm.getCookie(h);
+            if (c == null) continue;
+            for (String part : c.split(";")) {
+                String kv = part.trim();
+                if (!kv.isEmpty() && seen.add(kv.split("=")[0])) sb.append(kv).append("; ");
+            }
+        }
+        String cookie = sb.toString().trim();
+        if (cookie.isEmpty()) {
+            toast("还没读到 Cookie，先在上方登录页完成登录");
+            setStatus("未读到登录态，先登录米游社", 0xFFFF8C8C);
+            return;
+        }
+        etCookie.setText(cookie);
+        saveConfig();
+        setStatus("已读取 " + seen.size() + " 项 Cookie，可填 DS 参数后同步", 0xFF6FD6A8);
+        toast("登录态已读取并存到本机");
+    }
+
+    private void finishWith(String uigfJson) {
+        if (done) return;
+        done = true;
+        // 复用已接好的收件箱通道：主页面 onResume / onPageFinished 会自动分片拉回并渲染
+        Inbox.createChannel(this);
+        Inbox.write(this, uigfJson);
+        Inbox.notify(this, "绝区零战绩同步");
+        toast("绝区零记录已接住，正在渲染");
+        Intent i = new Intent(this, MainActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(i);
+        finish();
+    }
+
+    private void setStatus(String s, int color) {
+        status.setText(s); status.setTextColor(color);
+    }
+
+    private void toast(String s) {
+        Toast.makeText(this, s, Toast.LENGTH_LONG).show();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (loginWeb.canGoBack()) { loginWeb.goBack(); return; }
+        super.onBackPressed();
+    }
+}

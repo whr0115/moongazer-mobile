@@ -50,6 +50,13 @@
             </intent-filter>
         </activity>
 
+        <!-- 米游社登录态 → 战绩接口同步绝区零调频记录 -->
+        <activity
+            android:name=".RecordSyncActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- 系统 DownloadManager 下载完成即接住（浏览器若走系统下载栈会触发） -->
         <receiver
             android:name=".DownloadReceiver"

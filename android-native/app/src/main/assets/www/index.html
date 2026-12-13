@@ -55,7 +55,7 @@
         1 · 冷启动自动进入 APK 内嵌的记录站（也可点上面按钮）<br>
         2 · 扫码或链接导入 → 导出 UIGF JSON（文件，不是链接）<br>
         3 · 导出被直接拦下，不落下载目录，自动回本页渲染<br>
-        4 · 绝区零记录站暂不导出，需用电脑工具生成 UIGF v4 nap 文件再传进来<br>
+        4 · 绝区零走导入页「📡 从米游社同步绝区零」，登录米游社即可拉六频道<br>
         5 · 按返回键可随时回祈愿簿；装到桌面后首次加载过，断网也能看<br>
       </div>
       <div class="btn-row" style="margin-top:14px">
@@ -160,10 +160,14 @@
     <div class="tiny" style="line-height:1.85">
       <b>原神 / 星穹铁道</b>：在记录站扫码或链接导入 → 导出 UIGF JSON → APK 直接接住并渲染。<br><br>
       <b>绝区零</b>：记录站目前只做原神与星铁，<b>不提供绝区零的记录导出</b>，所以那边看不到第三款 —— 不是本工具不会解析。<br>
-      官方「调频统计工具」能按六频道看统计，但<b>不导出 UIGF 文件</b>。<br>
-      想让绝区零也进来：先在电脑用导出工具（如 zzz-signal-search-export、绝区零工具箱、HoYo.Gacha）生成 <b>UIGF v4 的 nap 分区</b> JSON，微信 / QQ 传到手机，再用下面的「选择 JSON 文件」或系统「分享 → 望月祈愿簿」递进来。<br><br>
+      换条路：直接走<b>米游社战绩接口</b>，登录米游社 → 官方接口拉 <b>1/2/3/5/102/103 六频道</b> → 本地组装 UIGF v4 的 <b>nap 分区</b> → 自动接住渲染，不用电脑、不用换第三方站点。<br>
+      <span id="syncWrap" style="display:none;margin-top:10px">
+        <button class="btn small primary" id="btnRecordSync">📡 从米游社同步绝区零</button>
+      </span>
+      兜底：也可以在电脑用导出工具（zzz-signal-search-export、绝区零工具箱、HoYo.Gacha）生成 nap 分区 JSON，传到手机后从下方「选择 JSON 文件」或系统「分享 → 望月祈愿簿」递进来。<br><br>
       接进来后按各频道规则分开统计：独家 / 常驻 <b>90 抽</b>，音擎 / 邦布 <b>80 抽</b>，互不共用保底。
     </div>
+    <div class="warn" style="margin-top:10px">⚠️ 战绩接口要米游社登录态与 DS 签名参数，这些随米游社客户端版本变化。HoYoGet 当年停更后失效的就是这一层，不是被专门封杀；参数失效时同步页会明确报错，改参数即可，不必重编译 APK。</div>
   </div>
 
   <div class="card">
