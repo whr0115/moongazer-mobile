@@ -39,4 +39,5 @@ dependencies {
     // 只用这一个库：借 Shizuku 的 shell 身份跑只读命令（自动填参 + logcat 取数）
     // 其余全用系统 WebView / ContentResolver / DownloadManager
     implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
 }

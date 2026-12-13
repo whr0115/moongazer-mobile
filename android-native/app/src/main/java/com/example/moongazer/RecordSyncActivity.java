@@ -20,7 +20,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import moe.shizuku.api.Shizuku;
+import rikka.shizuku.Shizuku;
 
 /**
  * 绝区零战绩同步页：登录米游社 → 读登录态 → 调战绩接口 → 写 Inbox → 回主页面渲染。

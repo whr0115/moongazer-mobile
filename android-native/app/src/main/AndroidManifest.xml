@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="moe.shizuku.manager.permission.API" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- targetSdk 34：接收系统下载完成广播 -->
@@ -52,7 +53,7 @@
 
         <!-- Shizuku：借 shell 身份跑只读命令（自动填参 + logcat 取数） -->
         <provider
-            android:name="moe.shizuku.api.ShizukuProvider"
+            android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"
             android:multiprocess="false"
             android:enabled="true"

@@ -4,7 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.concurrent.TimeUnit;
 
-import moe.shizuku.api.Shizuku;
+import rikka.shizuku.Shizuku;
 
 /**
  * 借 Shizuku 的 shell 身份执行只读命令。
