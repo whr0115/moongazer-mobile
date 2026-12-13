@@ -151,6 +151,32 @@ python3 build-single.py   # 改完源码后重新生成单文件版
 >
 > 风险如实说：需要有效的登录态与匹配的 DS 参数；接口随米游社客户端版本变动；账号侧存在风控/设备验证的不确定性。沙盒里没有真实账号与凭证，**没有做过端到端真机验证**，参数不对时同步页会明确报 retcode 与原因，不会假装成功。
 
+### ADB / Shizuku：参数不用手填，崩铁也能一键取全量
+
+同步页现在有「**① 申请 Shizuku 授权**」「**② 自动获取参数**」「**📡 抓抽卡链接取全量记录**」三个按钮。
+
+**参数自动填**（对应同步页原先那三个要手填的框）：
+
+| 参数 | 怎么自动拿到 |
+| --- | --- |
+| `x-rpc-app_version` | Shizuku 跑 `dumpsys package com.mihoyo.hyperion`，取 `versionName` |
+| `x-rpc-device_fp` | 从 WebView 登录态里抽 `DEVICEFP`（截图里本来就有这个值） |
+| DS 签名 `salt` | `pm path` 定位米游社 `base.apk` → 借 shell 读出来 → 扫 dex 里的 32 位常量候选 → 用真实请求逐个实测，挑出能过签名的那个 |
+| 登录态 Cookie | 从 `CookieManager` 直接读，不用复制粘贴 |
+
+拿到后写回本机配置；有登录态时 salt 会实测校正，版本更新后重新点一次「自动获取参数」即可，不用重编译 APK。
+
+**ADB 取数**（推荐给崩铁）：借 Shizuku 跑 `logcat` 抓游戏自己生成的 authkey 链接 → 按 `game_biz` 选官方 `getGachaLog` 端点 → 逐频道分页拉全量明细 → 本地组 UIGF v4 → 走现成的 `Inbox` 通道自动渲染。
+
+- 不需要米游社 Cookie、不需要 DS salt / 指纹，绕开了战绩接口那套随版本失效的参数维护
+- 三游戏都适用：原神 `public-operation-hk4e`、星铁 `api-takumi.mihoyo.com/common/gacha_record`、绝区零 `public-operation-nap`
+- 绝区零官方 API 用 `1001/2001/3001/5001` 这类四位频道号，这里映射回 UIGF 的 `1/2/3/5`
+- 取数前会提示去游戏里打开一次「祈愿 / 跃迁 / 调频历史」页并翻一页，让日志里出现链接
+- authkey 是游戏生成的只读临时凭据（约 24 小时），只能读抽卡记录；不读游戏私有目录、不注入进程、不改游戏文件
+
+> **Shizuku 不是「申请个权限就完事」**：它是用 ADB / root 起一个带 shell 特权的进程，App 借它跑命令。Android 11+ 可用无线调试在手机上无电脑启动，但重启后可能要重新配对；MIUI 还要开「USB 调试（安全设置）」、通知切「原生样式」、放行后台运行。
+> **如实说**：沙盒没有真机，Shizuku 授权、logcat 格式、salt 实测这三段没做过端到端真机验证；命令失败会明确报原因，不会假装成功。官方接口只保留约一年的记录窗口，游戏内界面只显示近 6 个月。
+
 **兜底（不依赖战绩接口）**：在电脑用导出工具（`zzz-signal-search-export`、绝区零工具箱、HoYo.Gacha 等）生成 **UIGF v4 的 `nap` 分区** JSON → 微信/QQ 传到手机 → 用「选择 JSON 文件」或系统「分享 → 望月祈愿簿」递进来。APK 的 `ACTION_VIEW` / `ACTION_SEND` 会直接接住并渲染。
 
 绝区零频道规则（各频道保底独立，不共用计数）：

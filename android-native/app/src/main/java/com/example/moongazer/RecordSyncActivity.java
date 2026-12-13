@@ -2,6 +2,7 @@ package com.example.moongazer;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
@@ -19,6 +20,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import moe.shizuku.api.Shizuku;
+
 /**
  * 绝区零战绩同步页：登录米游社 → 读登录态 → 调战绩接口 → 写 Inbox → 回主页面渲染。
  *
@@ -29,15 +32,36 @@ public class RecordSyncActivity extends Activity {
     private WebView loginWeb;
     private TextView status;
     private EditText etCookie, etSalt, etVersion, etFp;
-    private Button btnSync;
+    private Button btnSync, btnAuto, btnAdb, btnGrant;
+    private TextView shizukuState;
     private boolean done = false;
+    private static final int REQ_SHIZUKU = 2001;
+    private final Shizuku.OnRequestPermissionResultListener permListener = (code, result) ->
+            runOnUiThread(this::refreshShizuku);
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        setTitle("绝区零 · 米游社战绩同步");
+        setTitle("取数与同步");
         setContentView(buildUi());
         loadLogin();
+        try { Shizuku.addRequestPermissionResultListener(permListener); } catch (Throwable ignored) {}
+        refreshShizuku();
+    }
+
+    @Override protected void onDestroy() {
+        try { Shizuku.removeRequestPermissionResultListener(permListener); } catch (Throwable ignored) {}
+        super.onDestroy();
+    }
+
+    private void refreshShizuku() {
+        if (shizukuState == null) return;
+        String st = ShizukuShell.state();
+        shizukuState.setText(st);
+        shizukuState.setTextColor(st.contains("✅") ? 0xFF6FD6A8 : 0xFFF5C96B);
+        if (btnGrant != null) btnGrant.setEnabled(ShizukuShell.installed() && !ShizukuShell.granted());
+        if (btnAuto != null) btnAuto.setEnabled(ShizukuShell.granted());
+        if (btnAdb != null) btnAdb.setEnabled(ShizukuShell.granted());
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -106,6 +130,21 @@ public class RecordSyncActivity extends Activity {
         btnRead.setOnClickListener(v -> readCookie());
         root.addView(btnRead);
 
+        root.addView(label("ADB / Shizuku", 13, 0xFFEEF1F8));
+        shizukuState = label("检测中…", 11.5f, 0xFFF5C96B);
+        root.addView(shizukuState);
+        LinearLayout srow = new LinearLayout(this);
+        srow.setOrientation(LinearLayout.HORIZONTAL);
+        btnGrant = button("① 申请 Shizuku 授权", false);
+        btnAuto = button("② 自动获取参数", true);
+        srow.addView(btnGrant, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        srow.addView(btnAuto, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(srow);
+        root.addView(label(
+                "装好 Shizuku 并用无线调试启动后点①授权；②会自动从米游社客户端取 app_version、" +
+                "从登录态取 device_fp、从安装包扫 DS salt，并实测验证，不用手填。",
+                11, 0xFFA3ACC2));
+
         status = label("就绪", 12, 0xFF6FD6A8);
         root.addView(status);
 
@@ -156,6 +195,65 @@ public class RecordSyncActivity extends Activity {
                         setStatus("同步失败：" + m, 0xFFFF8C8C);
                         btnSync.setEnabled(true);
                     });
+                }
+            }).run();
+        });
+        btnGrant.setOnClickListener(v -> {
+            if (!ShizukuShell.installed()) { toast(ShizukuShell.state()); return; }
+            ShizukuShell.request(REQ_SHIZUKU);
+            setStatus("已发起授权，请在弹窗里允许", 0xFFF5C96B);
+        });
+        btnAuto.setOnClickListener(v -> {
+            if (!ShizukuShell.granted()) { toast(ShizukuShell.state()); return; }
+            btnAuto.setEnabled(false);
+            setStatus("正在自动获取参数…", 0xFFF5C96B);
+            new HoyoAutoConfig(this, new HoyoAutoConfig.Callback() {
+                @Override public void onProgress(String m) { runOnUiThread(() -> setStatus(m, 0xFFF5C96B)); }
+                @Override public void onDone(String summary, String salt, String ver, String fp, String ck) {
+                    runOnUiThread(() -> {
+                        etSalt.setText(salt); etVersion.setText(ver);
+                        etFp.setText(fp); etCookie.setText(ck);
+                        setStatus(summary, 0xFF6FD6A8);
+                        btnAuto.setEnabled(true);
+                        toast("参数已自动填好");
+                    });
+                }
+                @Override public void onError(String m) {
+                    runOnUiThread(() -> { setStatus("自动获取失败：" + m, 0xFFFF8C8C); btnAuto.setEnabled(true); });
+                }
+            }).run();
+        });
+
+        root.addView(label("ADB 取数（推荐给崩铁，不用填上面任何参数）", 13, 0xFFEEF1F8));
+        btnAdb = button("📡 抓抽卡链接取全量记录", true);
+        root.addView(btnAdb);
+        root.addView(label(
+                "借 Shizuku 跑 logcat 抓游戏自己生成的 authkey 链接，再调官方 getGachaLog 拉全量明细。" +
+                "不需要米游社 Cookie / DS 参数，适用原神、星穹铁道、绝区零。" +
+                "取数前会提示你去游戏里打开一次「祈愿 / 跃迁 / 调频历史」页。",
+                11, 0xFFA3ACC2));
+        btnAdb.setOnClickListener(v -> {
+            if (!ShizukuShell.granted()) { toast(ShizukuShell.state()); return; }
+            btnAdb.setEnabled(false);
+            new HoyoGachaFetch(new HoyoGachaFetch.Callback() {
+                @Override public void onProgress(String m) { runOnUiThread(() -> setStatus(m, 0xFFF5C96B)); }
+                @Override public void onNeedOpenGame(Runnable resume) {
+                    runOnUiThread(() -> new AlertDialog.Builder(RecordSyncActivity.this)
+                            .setTitle("去游戏里打开历史记录")
+                            .setMessage("先切到游戏，打开「祈愿 / 跃迁 / 调频」的历史记录页并翻一页，让日志里出现抽卡链接；然后回到这里点「已打开，继续」。")
+                            .setCancelable(false)
+                            .setPositiveButton("已打开，继续", (d, w) -> resume.run())
+                            .setNegativeButton("取消", (d, w) -> {
+                                btnAdb.setEnabled(true);
+                                setStatus("已取消取数", 0xFFA3ACC2);
+                            })
+                            .show());
+                }
+                @Override public void onDone(String json, String summary) {
+                    runOnUiThread(() -> { setStatus(summary, 0xFF6FD6A8); finishWith(json); });
+                }
+                @Override public void onError(String m) {
+                    runOnUiThread(() -> { setStatus("ADB 取数失败：" + m, 0xFFFF8C8C); btnAdb.setEnabled(true); });
                 }
             }).run();
         });

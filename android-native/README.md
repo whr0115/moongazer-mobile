@@ -41,6 +41,14 @@ APK 的解析层支持 `hk4e` / `hkrpg` / `nap` 三分区。内嵌取数页只�
 
 两条路终点都是 `Inbox`，网页侧完全不用改。详见根目录 `README.md` 的「米家三件套」。
 
+## ADB / Shizuku 模块
+
+- `ShizukuShell`：借 Shizuku 的 shell 身份跑只读命令（`pm` / `dumpsys` / `logcat` / `cat`），含授权状态与权限结果监听。
+- `HoyoAutoConfig`：自动填 `x-rpc-app_version`（dumpsys）、`x-rpc-device_fp`（登录态 `DEVICEFP`）、DS `salt`（扫米游社 `base.apk` 的 dex 候选 + 真实请求实测）、登录态 Cookie，回写 `HoyoConfig`。
+- `HoyoGachaFetch`：logcat 抓 authkey → 三游戏官方 `getGachaLog` 分页 → 组 UIGF v4 → `Inbox`。不需要米游社 Cookie 与 DS 参数，崩铁尤其适合这条。
+
+Manifest 里声明了 `ShizukuProvider`（`api:13.1.5`），`build.gradle` 只新增这一个依赖。详见根目录 `README.md` 的「ADB / Shizuku」小节。
+
 ## 启动流程
 
 `onCreate` 里：先 `handleIntent()` 接住系统递来的文件 → 读 `SharedPreferences` 的 `launched` / `has_data`：

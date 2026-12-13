@@ -150,13 +150,13 @@ final class HoyoRecordSync {
         return all;
     }
 
-    // 绝区零 S/A/B 对应 UIGF rank_type 5/4/3（与 analyze() 的星级判定一致）
+    // 战绩接口用 S/A/B，getGachaLog 用 5/4/3，统一成 UIGF rank_type
     private static String rankOf(String rarity) {
         if (rarity == null) return "3";
         switch (rarity.trim().toUpperCase()) {
-            case "S": return "5";
-            case "A": return "4";
-            case "B": return "3";
+            case "S": case "5": return "5";
+            case "A": case "4": return "4";
+            case "B": case "3": return "3";
             default: return "3";
         }
     }

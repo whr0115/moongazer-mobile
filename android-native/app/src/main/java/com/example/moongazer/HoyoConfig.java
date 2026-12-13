@@ -27,6 +27,21 @@ final class HoyoConfig {
     // 绝区零官方 API 的六个频道；UIGF v4.2 标准只列了前四个
     static final String[] GACHA_TYPES = {"1", "2", "3", "5", "102", "103"};
 
+    // ---- ADB / Shizuku 取数与自动填参 ----
+    static final String MYS_PACKAGE = "com.mihoyo.hyperion";   // 米游社
+    /** 按 game_biz 选官方抽卡记录端点；authkey 由 logcat 抓到的链接里带 */
+    static final String[][] GACHA_ENDPOINTS = {
+        {"hk4e_cn",  "https://public-operation-hk4e.mihoyo.com/gacha_info/api/getGachaLog"},
+        {"hkrpg_cn", "https://api-takumi.mihoyo.com/common/gacha_record/api/getGachaLog"},
+        {"nap_cn",   "https://public-operation-nap.mihoyo.com/common/gacha_record/api/getGachaLog"}
+    };
+    /** 各游戏分页轮询的卡池；绝区零官方 API 用 2001/3001/5001 这类 real_gacha_type */
+    static final String[][] ADB_POOLS = {
+        {"hk4e_cn",  "100,200,301,302,400,500"},
+        {"hkrpg_cn", "1,2,11,12"},
+        {"nap_cn",   "1,2,3,5,102,103"}
+    };
+
     private HoyoConfig() {}
 
     private static SharedPreferences p(Context c) {

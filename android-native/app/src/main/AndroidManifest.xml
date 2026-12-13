@@ -50,6 +50,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Shizuku：借 shell 身份跑只读命令（自动填参 + logcat 取数） -->
+        <provider
+            android:name="moe.shizuku.api.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
         <!-- 米游社登录态 → 战绩接口同步绝区零调频记录 -->
         <activity
             android:name=".RecordSyncActivity"

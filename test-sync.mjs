@@ -16,7 +16,7 @@ assert.ok(cfg.includes('api-takumi-record.mihoyo.com/event/game_record_zzz/api/z
 assert.ok(cfg.includes('{"1", "2", "3", "5", "102", "103"}'), '六频道枚举不符');
 assert.ok(cfg.includes('nap_cn'), 'game_biz 不符');
 assert.ok(sync.includes('salt=" + salt + "&t=" + t + "&r=" + r') || sync.includes('"salt=" + salt'), 'DS 算法不符');
-assert.ok(sync.includes('case "S": return "5"') && sync.includes('case "A": return "4"'), 'S/A/B → 5/4/3 映射不符');
+assert.ok(sync.includes('case "S": case "5": return "5"') && sync.includes('case "A": case "4": return "4"'), 'S/A/B 与 5/4/3 → rank_type 映射不符');
 assert.ok(sync.includes('info.put("version", "v4.0")') && sync.includes('doc.put("nap", nap)'), 'UIGF v4 结构不符');
 
 // 与 HoyoRecordSync.typeOf / rankOf / normTime 等价
