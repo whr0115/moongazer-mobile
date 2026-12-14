@@ -1,4 +1,4 @@
-# 星历（Android 12 / MIUI 14 适配版）
+# 星历（使用 aarch64/ 使用 aarch64 适配版）
 
 一个**从零独立编写**的安卓抽卡记录查看器：原神 / 星穹铁道 / 绝区零三款游戏，UIGF / SRGF 在本地解析，算总抽数、五星/四星率、各卡池垫数与平均出货、最近五星、月度分布。网页、原生 APK 壳、CI 构建脚本全部自行实现，**不包含任何第三方同类项目的代码**。
 
@@ -12,7 +12,7 @@
 
 ### 主方式：安装 APK
 
-从 [Releases](https://github.com/whr0115/moongazer-mobile/releases/latest) 下载 `moongazer-mobile.apk`，MIUI 14 允许「未知来源」后直接安装。网页已经打进 APK，完全离线，不用托管、不用配域名。
+从 [Releases](https://github.com/whr0115/moongazer-mobile/releases/latest) 下载 `moongazer-mobile.apk`，使用 aarch64 允许「未知来源」后直接安装。网页已经打进 APK，完全离线，不用托管、不用配域名。
 
 启动后的流程：
 
@@ -27,7 +27,7 @@
 
 不装 APK 也能用同一份网页代码：
 
-- **PWA**：整个目录放到 `https://` 静态托管（GitHub Pages / Cloudflare Pages 等），用 **Chrome** 打开 → 右上角 ⋮ → 安装应用。首次联网打开后断网也能看；MIUI 14 建议把 Chrome 省电策略设为「无限制」。
+- **PWA**：整个目录放到 `https://` 静态托管（GitHub Pages / Cloudflare Pages 等），用 **Chrome** 打开 → 右上角 ⋮ → 安装应用。首次联网打开后断网也能看；使用 aarch64 建议把 Chrome 省电策略设为「无限制」。
 - **单文件版**：把 `星历-单文件版.html` 传到手机，文件管理器点它选**浏览器**打开，零部署直接能用；不能装桌面。
 
 > 单文件版和 PWA 版是两套独立存储，数据不互通，认准一个用；换之前先导出备份。
@@ -40,9 +40,9 @@
 
 1. 在任意支持 UIGF 导出的祈愿记录工具里导出 `.json`（原神 / 星铁 / 绝区零都行）。
 2. 传到手机；或者直接在手机浏览器里用导出功能，把内容复制下来。
-3. 打开本工具 → **导入** → 「选择 JSON 文件」；若 MIUI 文件选择器选不动，用「**粘贴文本**」：把 JSON 全文复制进文本框 → 解析并导入。
+3. 打开本工具 → **导入** → 「选择 JSON 文件」；若 使用 aarch64文件选择器选不动，用「**粘贴文本**」：把 JSON 全文复制进文本框 → 解析并导入。
 
-**MIUI 14 常见坑：**
+**使用 aarch64 常见坑：**
 
 | 现象 | 处理 |
 | --- | --- |
@@ -94,7 +94,7 @@
 - 不识别具体是哪一期卡池、哪位 UP，除非你手填名称。
 - 导出为 UIGF v4 时，非原神分区按原 `gacha_type` 写回，个别工具可能对 `uigf_gacha_type` 有额外要求。
 - 单文件版与 PWA 版存储互相独立。
-- iOS 也能用（Safari → 分享 → 添加到主屏幕），但本版优先按 Android 12 / MIUI 14 的手势条、安全区域和文件选择器调过。
+- iOS 也能用（Safari → 分享 → 添加到主屏幕），但本版优先按 使用 aarch64/ 使用 aarch64 的手势条、安全区域和文件选择器调过。
 
 ---
 
@@ -116,7 +116,7 @@ python3 build-single.py   # 改完源码后重新生成单文件版
 
 另外接了三条「把内容递进来」的路：
 
-- 选择 JSON 文件（MIUI 最稳的主路径）
+- 选择 JSON 文件（使用 aarch64最稳的主路径）
 - 粘贴 JSON 全文
 - **Web Share Target（GET）**：`manifest.webmanifest` 里声明了 `share_target`，Android 分享菜单里选「星历」，会把分享的 `text` / `url` / `title` 拼到 `./index.html?text=...`。页面在 `?text=` 以 `{` 或 `[` 开头时直接解析导入，并清掉 query 防重复；其余内容（包括祈愿链接）只放进粘贴框由用户确认，**绝不自动请求、绝不回传授权链接**。
 
@@ -198,7 +198,7 @@ python3 build-single.py   # 改完源码后重新生成单文件版
 > **截图里 Cookie 只有 `_MHYUUID` / `DEVICEFP*` / `mi18nLang`**：这些是设备指纹和语言标记，**一个登录 token 都没有**，所以"还没登录态"不是误报。米游社页面能显示个人页，不等于登录 Cookie 写进了 `CookieManager` 可读的域；Web 登录通常也只给 `ltoken`/`cookie_token`，不给 `stoken`，而 `genAuthKey` 和 DS 接口要 stoken。状态栏现在会明确区分这两种情况。
 
 > **显示「自动获取失败」时看这里**：状态栏会写明卡在哪一步（读取版本 / 定位安装包 / 扫描 / 实测）和具体原因。常见三种：
-> ① Shizuku 没启动或没授权 → 先装 Shizuku 用无线调试启动，再点「① 申请 Shizuku 授权」；MIUI 还要开「USB 调试（安全设置）」。
+> ① Shizuku 没启动或没授权 → 先装 Shizuku 用无线调试启动，再点「① 申请 Shizuku 授权」；使用 aarch64还要开「USB 调试（安全设置）」。
 > ② 手机没装米游社 App → `pm path` 找不到 APK，自然扫不出 salt。
 > ③ 米游社客户端加固 / 改了常量存放方式 → 扫不到 32 位候选。
 >
@@ -213,7 +213,7 @@ python3 build-single.py   # 改完源码后重新生成单文件版
 - 取数前会提示去游戏里打开一次「祈愿 / 跃迁 / 调频历史」页并翻一页，让日志里出现链接
 - authkey 是游戏生成的只读临时凭据（约 24 小时），只能读抽卡记录；不读游戏私有目录、不注入进程、不改游戏文件
 
-> **Shizuku 不是「申请个权限就完事」**：它是用 ADB / root 起一个带 shell 特权的进程，App 借它跑命令。Android 11+ 可用无线调试在手机上无电脑启动，但重启后可能要重新配对；MIUI 还要开「USB 调试（安全设置）」、通知切「原生样式」、放行后台运行。
+> **Shizuku 不是「申请个权限就完事」**：它是用 ADB / root 起一个带 shell 特权的进程，App 借它跑命令。使用 aarch64 可用无线调试在手机上无电脑启动，但重启后可能要重新配对；使用 aarch64还要开「USB 调试（安全设置）」、通知切「原生样式」、放行后台运行。
 > **如实说**：沙盒没有真机，Shizuku 授权、logcat 格式、salt 实测这三段没做过端到端真机验证；命令失败会明确报原因，不会假装成功。官方接口只保留约一年的记录窗口，游戏内界面只显示近 6 个月。
 
 **兜底（不依赖战绩接口）**：在电脑用导出工具（`zzz-signal-search-export`、绝区零工具箱、HoYo.Gacha 等）生成 **UIGF v4 的 `nap` 分区** JSON → 微信/QQ 传到手机 → 用「选择 JSON 文件」或系统「分享 → 星历」递进来。APK 的 `ACTION_VIEW` / `ACTION_SEND` 会直接接住并渲染。
@@ -272,9 +272,9 @@ python3 build-single.py   # 改完源码后重新生成单文件版
 
 - PWA：`icons/icon-192.png`、`icon-512.png`、`icon-maskable-512.png`
 - Android：`mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher.png` 与 `ic_launcher_round.png`
-- Android 8+ 自适应：`mipmap-anydpi-v26/ic_launcher.xml`，前景 `ic_launcher_foreground.png`，背景色 `values/colors.xml`
+- 使用 aarch64 自适应：`mipmap-anydpi-v26/ic_launcher.xml`，前景 `ic_launcher_foreground.png`，背景色 `values/colors.xml`
 
-MIUI 14 会把图标裁成圆形/圆角，所以图案居中且四周留足安全区；maskable 与自适应前景分别缩到 82% / 62%。换配色或重生成：`python3 make-icons.py design/source.png`。
+使用 aarch64 会把图标裁成圆形/圆角，所以图案居中且四周留足安全区；maskable 与自适应前景分别缩到 82% / 62%。换配色或重生成：`python3 make-icons.py design/source.png`。
 
 
 ## 版本号
@@ -321,7 +321,7 @@ MIUI 14 会把图标裁成圆形/圆角，所以图案居中且四周留足安�
 
 现在：
 
-- 网页检测到 `MgBridge.exportFile` 就把 UIGF 文本交给原生壳，用 `MediaStore.Downloads` 写到公共 **下载 / 星历** 目录（Android 10+ 无需存储权限）；低版本或写入失败时退回 `ACTION_CREATE_DOCUMENT` 让用户自己挑位置。
+- 网页检测到 `MgBridge.exportFile` 就把 UIGF 文本交给原生壳，用 `MediaStore.Downloads` 写到公共 **下载 / 星历** 目录（使用 aarch64 无需存储权限）；低版本或写入失败时退回 `ACTION_CREATE_DOCUMENT` 让用户自己挑位置。
 - 文件名统一以 `星历-` 开头。`DownloadReceiver` 见到该前缀直接跳过；导出通知点开文件时也带自导出标记，`handleIntent` 不会再把它导回应用。
 - 内嵌取数页「接住导出」的行为保留，但**同时另存一份真文件**到 下载 / 星历，既能直接渲染也能拿去备份。
 - 浏览器 / PWA 版没有原生桥，仍走原来的 blob 下载，不受影响。
