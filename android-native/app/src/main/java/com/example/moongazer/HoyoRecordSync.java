@@ -97,6 +97,8 @@ final class HoyoRecordSync {
     private JSONObject dataOf(String body, String where) throws Exception {
         JSONObject o = new JSONObject(body);
         int ret = o.optInt("retcode", -999);
+        MgLog.i(ctx, "SYNC", where + " retcode=" + ret + " msg=" + o.optString("message", "")
+                + " bodyLen=" + body.length());
         if (ret != 0) {
             throw new Exception(where + " 返回 retcode=" + ret + "：" + o.optString("message", "无说明")
                     + checkHint(ret));
@@ -225,6 +227,10 @@ final class HoyoRecordSync {
     }
 
     void run() {
+        MgLog.i(ctx, "SYNC", "=== 开始同步 game=" + gameBiz + " === cookieKeys=["
+                + MgLog.cookieKeys(HoyoConfig.cookie(ctx)) + "] salt形态="
+                + HoyoConfig.looksLikeSalt(HoyoConfig.salt(ctx))
+                + " ver=" + HoyoConfig.appVersion(ctx));
         // 星铁：米游社官方小程序接口只有五星列表 / 垫抽 / 池统计（无每抽明细），
         // 且社区早已确认 stoken 生成的 authkey 对星铁无效，不能假装能一键全量。
         if ("hkrpg_cn".equals(gameBiz)) {
@@ -236,6 +242,7 @@ final class HoyoRecordSync {
             try {
                 if ("hk4e_cn".equals(gameBiz)) { runGenshin(); return; }
                 String miss = HoyoConfig.missing(ctx);
+                MgLog.w(ctx, "SYNC", "参数缺失检查：" + miss.replace('\n', ' | '));
                 if (!miss.isEmpty()) {
                     cb.onError("还差几项接口参数：\n" + miss
                             + "\n这些值随米游社版本变化，也是 HoYoGet 停更后失效的原因。");

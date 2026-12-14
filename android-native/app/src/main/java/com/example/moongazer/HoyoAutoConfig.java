@@ -48,16 +48,18 @@ final class HoyoAutoConfig {
 
     HoyoAutoConfig(Context c, Callback callback) { ctx = c; cb = callback; }
 
-    private void p(String s) { cb.onProgress(s); }
+    private void p(String s) { MgLog.i(ctx, "AUTO", s); cb.onProgress(s); }
 
     void run() {
-        if (!ShizukuShell.installed()) { cb.onError(ShizukuShell.state()); return; }
-        if (!ShizukuShell.granted()) { cb.onError(ShizukuShell.state()); return; }
+        MgLog.i(ctx, "AUTO", "=== 点「② 自动获取参数」 === Shizuku=" + ShizukuShell.state());
+        if (!ShizukuShell.installed()) { MgLog.e(ctx, "AUTO", "未安装：" + ShizukuShell.state()); cb.onError(ShizukuShell.state()); return; }
+        if (!ShizukuShell.granted()) { MgLog.e(ctx, "AUTO", "未授权：" + ShizukuShell.state()); cb.onError(ShizukuShell.state()); return; }
         new Thread(this::work, "mg-auto-config").start();
     }
 
     private void work() {
         String step = "读取登录态";
+        MgLog.i(ctx, "AUTO", "工作线程启动");
         final List<String> problems = new ArrayList<>();
         try {
             readCookieAndFp();
@@ -65,16 +67,24 @@ final class HoyoAutoConfig {
             step = "读取米游社客户端版本";
             p("读取米游社客户端版本…");
             ShizukuShell.ResultHolder vh = new ShizukuShell.ResultHolder();
+            MgLog.i(ctx, "AUTO", "执行 dumpsys package " + HoyoConfig.MYS_PACKAGE);
             syncRun(vh, "dumpsys", "package", HoyoConfig.MYS_PACKAGE);
+            MgLog.i(ctx, "AUTO", "dumpsys 结果 err=" + vh.err + " 输出长度="
+                    + (vh.out == null ? -1 : vh.out.length()));
             version = pickVersion(vh.out);
+            MgLog.i(ctx, "AUTO", "解析到 versionName=" + (version.isEmpty() ? "空" : version));
             if (vh.err != null) problems.add("version：" + vh.err);
             else if (version.isEmpty()) problems.add("version：dumpsys 里没有 versionName（米游社可能未安装）");
 
             step = "定位米游社安装包";
             p("定位米游社安装包…");
             ShizukuShell.ResultHolder ph = new ShizukuShell.ResultHolder();
+            MgLog.i(ctx, "AUTO", "执行 pm path " + HoyoConfig.MYS_PACKAGE);
             syncRun(ph, "pm", "path", HoyoConfig.MYS_PACKAGE);
+            MgLog.i(ctx, "AUTO", "pm path 结果 err=" + ph.err + " 输出=[" 
+                    + (ph.out == null ? "" : ph.out.trim().replace('\n', ' ')) + "]");
             apkPath = pickApkPath(ph.out);
+            MgLog.i(ctx, "AUTO", "选定 APK 路径=" + (apkPath.isEmpty() ? "空" : apkPath));
             if (ph.err != null) problems.add("pm path：" + ph.err);
             if (apkPath.isEmpty()) {
                 finish("没找到米游社 APK，扫不了 salt。"
@@ -85,6 +95,8 @@ final class HoyoAutoConfig {
             step = "扫描安装包内的 DS 签名常量";
             p("扫描安装包内的 DS 签名常量（不落临时文件）…");
             candidates.addAll(scanApk(apkPath));
+            MgLog.i(ctx, "AUTO", "扫到 " + candidates.size() + " 个形态合格候选"
+                    + (candidates.isEmpty() ? "" : "，首个前4位=" + candidates.get(0).substring(0, 4) + "…"));
             if (candidates.isEmpty()) {
                 finish("安装包里没扫到 32 位候选 salt（客户端可能加固或改了存放方式）。"
                         + "不想折腾参数就用「📡 抓抽卡链接取全量记录」。", problems);
@@ -96,6 +108,7 @@ final class HoyoAutoConfig {
                 step = "实测验证候选 salt";
                 p("用真实请求验证 " + candidates.size() + " 个候选…");
                 String hit = verifySalt();
+                MgLog.i(ctx, "AUTO", "实测结果=" + (hit == null ? "无候选通过" : "通过"));
                 candidates.clear();
                 if (hit != null) candidates.add(hit);   // 只留实测通过的，绝不把误判候选写进配置
                 finish(hit != null ? "已实测验证 salt ✅"
@@ -108,6 +121,7 @@ final class HoyoAutoConfig {
             }
         } catch (Throwable t) {
             String m = t.getMessage() == null ? t.toString() : t.getMessage();
+            MgLog.e(ctx, "AUTO", "异常 step=" + step + " " + m);
             if (m.length() > 220) m = m.substring(0, 220);
             cb.onError("自动获取失败（" + step + "）：" + m
                     + "\n\n排查：Shizuku 是否已启动并授权、米游社 App 是否已装、开发者选项「USB 调试（安全设置）」是否开启。"
@@ -123,6 +137,9 @@ final class HoyoAutoConfig {
         if (fp.isEmpty()) fp = HoyoConfig.deviceFp(ctx);
         if (!HoyoCookie.hasLoginToken(cookie)) cookie = HoyoConfig.cookie(ctx);
         HoyoConfig.save(ctx, salt, version, fp, cookie);
+        MgLog.i(ctx, "AUTO", "落盘：salt形态=" + HoyoConfig.looksLikeSalt(salt)
+                + " ver=" + version + " fp=" + (fp.isEmpty() ? "空" : "有")
+                + " cookieKeys=[" + MgLog.cookieKeys(cookie) + "] " + HoyoCookie.describe(cookie));
         String miss = HoyoConfig.missing(ctx);
         String summary = "自动填好了：app_version=" + (version.isEmpty() ? "未取到" : version)
                 + " · device_fp=" + (fp.isEmpty() ? "未取到" : fp)
@@ -247,16 +264,26 @@ final class HoyoAutoConfig {
 
     /** 用候选 salt 打一次角色查询，retcode=0 即签名正确 */
     private String verifySalt() {
-        if (!HoyoCookie.hasLoginToken(cookie)) return null;   // 没登录态，实测无意义
+        if (!HoyoCookie.hasLoginToken(cookie)) {
+            MgLog.w(ctx, "AUTO", "跳过实测：无登录 token（keys=[" + MgLog.cookieKeys(cookie) + "]）");
+            return null;   // 没登录态，实测无意义
+        }
+        MgLog.i(ctx, "AUTO", "开始实测，Cookie keys=[" + MgLog.cookieKeys(cookie) + "] " + HoyoCookie.describe(cookie));
         for (int i = 0; i < Math.min(candidates.size(), 12); i++) {
             String s = candidates.get(i);
             try {
                 String body = probe(HoyoConfig.URL_ROLES_BASE + "?game_biz=nap_cn", s);
                 JSONObject o = new JSONObject(body);
                 int ret = o.optInt("retcode", -999);
+                MgLog.i(ctx, "AUTO", "候选#" + (i + 1) + " 前4位=" + s.substring(0, 4)
+                        + "… retcode=" + ret + " msg=" + o.optString("message", ""));
                 if (ret == 0 || ret == 1016) return s;   // 1016=签名已过，只是没绑角色
-                if (ret == -10001 || ret == 10001) continue; // 登录态问题，换 salt 也没用
-            } catch (Exception ignored) {}
+                if (ret == -10001 || ret == 10001) {
+                    MgLog.w(ctx, "AUTO", "登录态问题，换 salt 无用，停止实测"); return null;
+                }
+            } catch (Exception e) {
+                MgLog.w(ctx, "AUTO", "候选#" + (i + 1) + " 请求异常 " + e);
+            }
             try { Thread.sleep(250); } catch (InterruptedException ignored) {}
         }
         return null;

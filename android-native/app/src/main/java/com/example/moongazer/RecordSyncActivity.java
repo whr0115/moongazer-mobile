@@ -47,6 +47,7 @@ public class RecordSyncActivity extends Activity {
         super.onCreate(b);
         setTitle("取数与同步");
         setContentView(buildUi());
+        MgLog.i(this, "ACT", "取数与同步页打开；Shizuku=" + ShizukuShell.state());
         try { Shizuku.addRequestPermissionResultListener(permListener); } catch (Throwable ignored) {}
         refreshShizuku();
         refreshGameButtons();
@@ -63,6 +64,7 @@ public class RecordSyncActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        MgLog.i(this, "ACT", "取数与同步页关闭");
         try { Shizuku.removeRequestPermissionResultListener(permListener); } catch (Throwable ignored) {}
         try { if (loginDialog != null && loginDialog.isShowing()) loginDialog.dismiss(); } catch (Throwable ignored) {}
         super.onDestroy();
@@ -118,15 +120,20 @@ public class RecordSyncActivity extends Activity {
         sc.addView(root, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        root.addView(label("📡 米游社一键同步与 ADB 取数", 17, 0xFFEEF1F8));
+        root.addView(label("📡 米游社一键同步 · 诊断", 17, 0xFFEEF1F8));
         TextView tip = label(
-                "① 点「登录米游社」→ ② 登录成功后点「读取当前登录态」\n" +
-                "③ 填 DS 参数 → ④ 点「开始同步」，拉完自动回祈愿簿渲染\n\n" +
-                "只请求米哈游官方域名；登录态仅存本机、不上传第三方。\n" +
-                "salt / app_version / device_fp 随米游社版本变化，失效时改这里即可，不必重编译 APK。\n" +
-                "若登录页被设备验证挡住，可把已登录米游社的 Cookie 手动粘进下面的框。",
+                "ADB / Shizuku 权限就绪后，登录米游社 → 读取登录态 → ① 申请授权 → ② 自动获取参数 → 开始同步。"
+                + "这几个按钮现在每一步都写日志：点了哪个、shell 命令结果、Cookie 里有哪些 key、"
+                + "扫到几个 salt 候选、每个候选的 retcode、最终落盘了什么。\n\n" +
+                "一次失败就点「📋 诊断日志」→「复制全部」发出来，不用再一遍遍登录试。"
+                + "日志只存本机、自动脱敏（token 值一律不写），不上传第三方。\n\n" +
+                "⚠️ 别再重复登米游社：Web 登录页通常不发 stoken，再登几次也拿不到，反而容易触发风控。",
                 11.5f, 0xFFA3ACC2);
         root.addView(tip);
+
+        Button btnLog = button("📋 诊断日志（查看 / 复制 / 清空）", true);
+        btnLog.setOnClickListener(v -> showLogDialog());
+        root.addView(btnLog);
 
         // 登录页改成整屏对话框：之前固定 280dp 塞在 ScrollView 里，
         // 验证码输入框和登录按钮被裁在可视区外，看起来像"被挡住"。
@@ -212,10 +219,12 @@ public class RecordSyncActivity extends Activity {
         root.addView(row);
 
         btnSave.setOnClickListener(v -> {
+            MgLog.i(this, "CFG", "点击「保存参数」");
             saveConfig();
             toast("参数已保存到本机");
         });
         btnSync.setOnClickListener(v -> {
+            MgLog.i(this, "SYNC", "点击「开始同步」game=" + selectedGame);
             saveConfig();
             String ck = HoyoCookie.hasLoginToken(HoyoConfig.cookie(this))
                     ? HoyoConfig.cookie(this) : HoyoCookie.read();
@@ -227,15 +236,23 @@ public class RecordSyncActivity extends Activity {
             // 刚登录完直接点同步也别丢：把最新 Cookie 落进配置
             etCookie.setText(ck);
             if (!HoyoCookie.hasStoken(ck)) {
-                setStatus("已读到 Web 登录态，但没有 stoken（Web 登录页通常不给）。"
-                        + "若接口报 -100，请走「📡 抓抽卡链接取全量记录」，那条不需要 stoken", 0xFFF5C96B);
+                // 关键：Web 登录页本来就不发 stoken，再登几次也拿不到。
+                // 直接拦住，避免用户一天登四五遍触发米哈游风控。
+                MgLog.w(this, "SYNC", "拦下同步：有 Web 登录态但无 stoken；keys=[" + MgLog.cookieKeys(ck) + "]");
+                setStatus("已读到 Web 登录态，但没有 stoken —— 米游社 Web 登录页本来就不发这个，"
+                        + "再登几次也一样，别再重复登录了（会触发风控）。"
+                        + "请直接用「📡 抓抽卡链接取全量记录」，那条不需要 stoken / Cookie / salt。", 0xFFFF8C8C);
+                toast("缺 stoken，请改走 ADB 取数");
+                return;
             }
+            MgLog.i(this, "SYNC", "开始同步 game=" + selectedGame + " keys=[" + MgLog.cookieKeys(ck) + "]");
             setStatus("准备同步…", 0xFFF5C96B);
             btnSync.setEnabled(false);
             new HoyoRecordSync(this, selectedGame, new HoyoRecordSync.Callback() {
-                @Override public void onProgress(String m) { runOnUiThread(() -> setStatus(m, 0xFFF5C96B)); }
-                @Override public void onDone(String json) { runOnUiThread(() -> finishWith(json)); }
+                @Override public void onProgress(String m) { MgLog.i(RecordSyncActivity.this, "SYNC", m); runOnUiThread(() -> setStatus(m, 0xFFF5C96B)); }
+                @Override public void onDone(String json) { MgLog.i(RecordSyncActivity.this, "SYNC", "同步完成，字节=" + json.length()); runOnUiThread(() -> finishWith(json)); }
                 @Override public void onError(String m) {
+                    MgLog.e(RecordSyncActivity.this, "SYNC", "同步失败：" + m);
                     runOnUiThread(() -> {
                         setStatus("同步失败：" + m, 0xFFFF8C8C);
                         btnSync.setEnabled(true);
@@ -244,6 +261,7 @@ public class RecordSyncActivity extends Activity {
             }).run();
         });
         btnGrant.setOnClickListener(v -> {
+            MgLog.i(this, "SHIZUKU", "点击「① 申请 Shizuku 授权」；当前=" + ShizukuShell.state());
             if (!ShizukuShell.installed()) { toast(ShizukuShell.state()); return; }
             ShizukuShell.request(REQ_SHIZUKU);
             setStatus("已发起授权，请在弹窗里允许", 0xFFF5C96B);
@@ -253,8 +271,10 @@ public class RecordSyncActivity extends Activity {
             btnAuto.setEnabled(false);
             setStatus("正在自动获取参数…", 0xFFF5C96B);
             new HoyoAutoConfig(this, new HoyoAutoConfig.Callback() {
-                @Override public void onProgress(String m) { runOnUiThread(() -> setStatus(m, 0xFFF5C96B)); }
+                @Override public void onProgress(String m) { MgLog.i(RecordSyncActivity.this, "AUTO", m); runOnUiThread(() -> setStatus(m, 0xFFF5C96B)); }
                 @Override public void onDone(String summary, String salt, String ver, String fp, String ck) {
+                    MgLog.i(RecordSyncActivity.this, "AUTO", "完成 salt形态=" + HoyoConfig.looksLikeSalt(salt)
+                            + " ver=" + ver + " fp=" + (fp.isEmpty() ? "空" : "有") + " cookieKeys=[" + MgLog.cookieKeys(ck) + "]");
                     runOnUiThread(() -> {
                         etSalt.setText(salt); etVersion.setText(ver);
                         etFp.setText(fp); etCookie.setText(ck);
@@ -264,6 +284,7 @@ public class RecordSyncActivity extends Activity {
                     });
                 }
                 @Override public void onError(String m) {
+                    MgLog.e(RecordSyncActivity.this, "AUTO", "失败：" + m);
                     runOnUiThread(() -> { setStatus("自动获取失败：" + m, 0xFFFF8C8C); btnAuto.setEnabled(true); });
                 }
             }).run();
@@ -277,32 +298,68 @@ public class RecordSyncActivity extends Activity {
                 "不需要米游社 Cookie / DS 参数，适用原神、星穹铁道、绝区零。" +
                 "取数前会提示你去游戏里打开一次「祈愿 / 跃迁 / 调频历史」页。",
                 11, 0xFFA3ACC2));
-        btnAdb.setOnClickListener(v -> {
-            if (!ShizukuShell.granted()) { toast(ShizukuShell.state()); return; }
-            btnAdb.setEnabled(false);
-            new HoyoGachaFetch(new HoyoGachaFetch.Callback() {
-                @Override public void onProgress(String m) { runOnUiThread(() -> setStatus(m, 0xFFF5C96B)); }
-                @Override public void onNeedOpenGame(Runnable resume) {
-                    runOnUiThread(() -> new AlertDialog.Builder(RecordSyncActivity.this)
-                            .setTitle("去游戏里打开历史记录")
-                            .setMessage("先切到游戏，打开「祈愿 / 跃迁 / 调频」的历史记录页并翻一页，让日志里出现抽卡链接；然后回到这里点「已打开，继续」。")
-                            .setCancelable(false)
-                            .setPositiveButton("已打开，继续", (d, w) -> resume.run())
-                            .setNegativeButton("取消", (d, w) -> {
-                                btnAdb.setEnabled(true);
-                                setStatus("已取消取数", 0xFFA3ACC2);
-                            })
-                            .show());
-                }
-                @Override public void onDone(String json, String summary) {
-                    runOnUiThread(() -> { setStatus(summary, 0xFF6FD6A8); finishWith(json); });
-                }
-                @Override public void onError(String m) {
-                    runOnUiThread(() -> { setStatus("ADB 取数失败：" + m, 0xFFFF8C8C); btnAdb.setEnabled(true); });
-                }
-            }).run();
-        });
+        btnAdb.setOnClickListener(v -> startAdbFetch());
+
         return sc;
+    }
+
+    /** ADB 取数主流程，首屏与底部两个入口共用 */
+    private void startAdbFetch() {
+        if (!ShizukuShell.granted()) { toast(ShizukuShell.state()); return; }
+        if (btnAdb != null) btnAdb.setEnabled(false);
+        MgLog.i(this, "ADB", "点击「抓抽卡链接取全量记录」；Shizuku=" + ShizukuShell.state());
+        new HoyoGachaFetch(new HoyoGachaFetch.Callback() {
+            @Override public void onProgress(String m) { MgLog.i(RecordSyncActivity.this, "ADB", m); runOnUiThread(() -> setStatus(m, 0xFFF5C96B)); }
+            @Override public void onNeedOpenGame(Runnable resume) {
+                MgLog.i(RecordSyncActivity.this, "ADB", "提示用户去游戏打开历史记录页");
+                runOnUiThread(() -> new AlertDialog.Builder(RecordSyncActivity.this)
+                        .setTitle("去游戏里打开历史记录")
+                        .setMessage("先切到游戏，打开「祈愿 / 跃迁 / 调频」的历史记录页并翻一页，让日志里出现抽卡链接；然后回到这里点「已打开，继续」。")
+                        .setCancelable(false)
+                        .setPositiveButton("已打开，继续", (d, w) -> resume.run())
+                        .setNegativeButton("取消", (d, w) -> {
+                            if (btnAdb != null) btnAdb.setEnabled(true);
+                            setStatus("已取消取数", 0xFFA3ACC2);
+                        })
+                        .show());
+            }
+            @Override public void onDone(String json, String summary) {
+                MgLog.i(RecordSyncActivity.this, "ADB", "完成 " + summary + " 字节=" + json.length());
+                runOnUiThread(() -> { setStatus(summary, 0xFF6FD6A8); finishWith(json); });
+            }
+            @Override public void onError(String m) {
+                MgLog.e(RecordSyncActivity.this, "ADB", "失败：" + m);
+                runOnUiThread(() -> {
+                    setStatus("ADB 取数失败：" + m + "（点「📋 诊断日志」可复制详情）", 0xFFFF8C8C);
+                    if (btnAdb != null) btnAdb.setEnabled(true);
+                });
+            }
+        }).run();
+    }
+
+    /** 本机诊断日志：可复制出来发我看，绝不上传 */
+    private void showLogDialog() {
+        String text = MgLog.read(this);
+        TextView tv = new TextView(this);
+        tv.setText(text); tv.setTextSize(10.5f);
+        tv.setTextColor(0xFFEEF1F8);
+        tv.setBackgroundColor(0xFF171A23);
+        tv.setPadding(dp(10), dp(10), dp(10), dp(10));
+        tv.setTextIsSelectable(true);
+        ScrollView box = new ScrollView(this);
+        box.addView(tv);
+        new AlertDialog.Builder(this)
+                .setTitle("诊断日志（只存本机）")
+                .setView(box)
+                .setPositiveButton("复制全部", (d, w) -> {
+                    android.content.ClipboardManager cm =
+                            (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("mg-log", text));
+                    toast("已复制，可粘贴发出来");
+                })
+                .setNeutralButton("清空", (d, w) -> { MgLog.clear(this); toast("日志已清空"); })
+                .setNegativeButton("关闭", null)
+                .show();
     }
 
     /** 整屏登录：WebView 占满剩余高度，页面自己能滚，不会被下面的控件裁掉 */
@@ -331,11 +388,28 @@ public class RecordSyncActivity extends Activity {
         s.setUserAgentString("Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 "
                 + "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
         loginWeb.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                MgLog.i(RecordSyncActivity.this, "LOGIN", "跳转 → " + url);
+                return false;
+            }
+            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap fav) {
+                MgLog.i(RecordSyncActivity.this, "LOGIN", "开始加载 " + url);
+            }
             @Override public void onPageFinished(WebView v, String url) {
                 HoyoCookie.flush();
                 String c = HoyoCookie.read();
+                MgLog.i(RecordSyncActivity.this, "LOGIN", "加载完成 " + url
+                        + " | Cookie keys=[" + MgLog.cookieKeys(c) + "] | " + HoyoCookie.describe(c));
                 if (HoyoCookie.hasLoginToken(c)) setStatus("已检测到登录态（" + HoyoCookie.describe(c)
                         + "），点底部「读取登录态并关闭」", 0xFF6FD6A8);
+            }
+            @Override public void onReceivedError(WebView v, int code, String desc, String url) {
+                MgLog.e(RecordSyncActivity.this, "LOGIN", "加载失败 code=" + code + " " + desc + " @ " + url);
+            }
+            @Override public void onReceivedHttpError(WebView v, android.webkit.WebResourceRequest req,
+                                                      android.webkit.WebResourceResponse resp) {
+                MgLog.w(RecordSyncActivity.this, "LOGIN", "HTTP " + resp.getStatusCode()
+                        + " " + (req.getUrl() == null ? "" : req.getUrl().toString()));
             }
         });
         CookieManager cm = CookieManager.getInstance();
@@ -348,6 +422,7 @@ public class RecordSyncActivity extends Activity {
         row.setPadding(dp(10), dp(8), dp(10), dp(10));
         Button bRead = button("🔑 读取登录态并关闭", true);
         bRead.setOnClickListener(v -> {
+            MgLog.i(RecordSyncActivity.this, "LOGIN", "点击「读取登录态并关闭」");
             HoyoCookie.flush();
             readCookie();
             if (loginDialog != null) loginDialog.dismiss();
@@ -373,8 +448,11 @@ public class RecordSyncActivity extends Activity {
         d.show();
         // 已有登录态就别再强制跳登录路由（#/login 每次都会渲染登录表单，看着像"又要重新登录"）
         String ck = HoyoCookie.read();
-        loginWeb.loadUrl(HoyoCookie.hasLoginToken(ck)
-                ? "https://www.miyoushe.com/" : HoyoConfig.LOGIN_URL);
+        String target = HoyoCookie.hasLoginToken(ck)
+                ? "https://www.miyoushe.com/" : HoyoConfig.LOGIN_URL;
+        MgLog.i(this, "LOGIN", "打开整页登录；Cookie keys=[" + MgLog.cookieKeys(ck)
+                + "] " + HoyoCookie.describe(ck) + " → " + target);
+        loginWeb.loadUrl(target);
     }
 
     private void saveConfig() {
@@ -384,6 +462,8 @@ public class RecordSyncActivity extends Activity {
 
     private void readCookie() {
         String cookie = HoyoCookie.read();
+        MgLog.i(this, "COOKIE", "读取结果 keys=[" + MgLog.cookieKeys(cookie) + "] "
+                + HoyoCookie.describe(cookie) + " 长度=" + cookie.length());
         if (!HoyoCookie.hasLoginToken(cookie)) {
             // 别把只有 _ga / _gid 的统计 Cookie 存进配置，否则后面一律报"没登录"
             setStatus("没读到登录态：" + HoyoCookie.describe(cookie)
@@ -417,6 +497,7 @@ public class RecordSyncActivity extends Activity {
 
     private void setStatus(String s, int color) {
         status.setText(s); status.setTextColor(color);
+        MgLog.i(this, "STATUS", s);
     }
 
     private void toast(String s) {
