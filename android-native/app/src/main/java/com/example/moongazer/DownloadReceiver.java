@@ -47,6 +47,9 @@ public class DownloadReceiver extends BroadcastReceiver {
                 }
             }
 
+            // 本 App 自己导出的文件不要接回来，否则「导出」变成自己吃自己
+            if (name.startsWith("星历-")) return;
+
             if (Build.VERSION.SDK_INT >= 24) {
                 uri = dm.getUriForDownloadedFile(id);
             } else {

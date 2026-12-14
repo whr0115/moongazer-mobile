@@ -38,10 +38,14 @@ public class MainActivity extends Activity {
     private static final String LOCAL_URL = "file:///android_asset/www/index.html";
     private static final String FXQ_HOST = "feixiaoqiu.com";
     private static final String FXQ_URL = "https://feixiaoqiu.com";
+    /** 本 App 写出的文件统一前缀：接收侧见到它一律不「接住」，避免自产自销 */
+    private static final String EXPORT_PREFIX = "星历-";
+    private static final String SELF_EXPORT_FLAG = "mg_self_export";
     private static final String PREF = "mg";
     private static final String KEY_LAUNCHED = "launched";   // 是否曾启动过
     private static final String KEY_HAS_DATA = "has_data";   // 是否已导入过记录
     private static final int FILE_REQ = 1001;
+    private static final int EXPORT_REQ = 1002;   // MediaStore 写不了时用 SAF 让用户选位置
     private static final int CHUNK = 60000;
 
     private WebView web;
@@ -49,6 +53,7 @@ public class MainActivity extends Activity {
     private boolean internalMode = false;
     private ValueCallback<Uri[]> filePathCallback;
     private android.app.AlertDialog launchDialog;
+    private String pendingExportText = "", pendingExportName = "";
     private final Handler main = new Handler(Looper.getMainLooper());
 
     /** 拦下对方页面的 blob 下载，把 JSON 文本直接回传给原生壳 */
@@ -236,14 +241,35 @@ public class MainActivity extends Activity {
         });
 
         web.setDownloadListener((url, ua, disposition, mime, size) -> {
-            // hook 没拦住时（例如服务端直出 JSON）给个明确引导，不假装成功
-            toast("导出走的是直链下载，请用下载通知或「分享 → 星历」接住");
+            // hook 没拦住时（例如服务端直出 JSON）给个明确引导，不假装成功。
+            // 主页面自己的导出已经改走 exportFile 桥，不该再走到这里。
+            MgLog.w(MainActivity.this, "EXPORT", "DownloadListener 触发 url=" + url
+                    + " internalMode=" + internalMode);
+            toast(internalMode
+                    ? "导出走的是直链下载，请用下载通知或「分享 → 星历」接住"
+                    : "请用页面里的「导出 UIGF」按钮，它会直接写出文件");
         });
     }
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == EXPORT_REQ) {
+            if (res == RESULT_OK && data != null && data.getData() != null && !pendingExportText.isEmpty()) {
+                try (java.io.OutputStream os = getContentResolver().openOutputStream(data.getData())) {
+                    if (os == null) throw new Exception("打不开输出流");
+                    os.write(pendingExportText.getBytes(StandardCharsets.UTF_8));
+                    os.flush();
+                    MgLog.i(this, "EXPORT", "SAF 已写入 " + pendingExportName);
+                    toast("已导出：" + pendingExportName);
+                } catch (Throwable t) {
+                    MgLog.e(this, "EXPORT", "SAF 写入失败：" + t);
+                    toast("导出失败：" + t);
+                }
+            }
+            pendingExportText = ""; pendingExportName = "";
+            return;
+        }
         if (req != FILE_REQ || filePathCallback == null) return;
         Uri[] result = null;
         if (res == RESULT_OK && data != null && data.getData() != null) {
@@ -279,6 +305,10 @@ public class MainActivity extends Activity {
 
     private void handleIntent(Intent intent) {
         if (intent == null) return;
+        if (intent.getBooleanExtra(SELF_EXPORT_FLAG, false)) {
+            MgLog.i(this, "EXPORT", "忽略自己导出文件的打开意图");
+            return;
+        }
         Uri uri = null;
         String action = intent.getAction();
         if (Intent.ACTION_VIEW.equals(action)) {
@@ -337,6 +367,92 @@ public class MainActivity extends Activity {
     private String readPending() { return Inbox.read(this); }
     private int pendingSize() { return Inbox.size(this); }
     private void clearPending() { Inbox.clear(this); }
+
+    /* ---------------- 导出：真的写出一个文件 ---------------- */
+
+    private static String safeName(String name) {
+        String s = (name == null ? "" : name.trim()).replaceAll("[\\\\/:*?\"<>|\\r\\n]", "_");
+        if (s.length() > 90) s = s.substring(0, 90);
+        if (s.isEmpty()) s = "UIGF.json";
+        if (!s.toLowerCase().endsWith(".json")) s += ".json";
+        return s.startsWith(EXPORT_PREFIX) ? s : EXPORT_PREFIX + s;
+    }
+
+    /**
+     * 把 UIGF 文本写进公共「下载 / 星历」目录。
+     * Android 10+ 走 MediaStore.Downloads，无需存储权限；低版本用 SAF 兜底。
+     * 之前主页面的「导出 UIGF」用 blob + a[download].click()，在 WebView 里只会触发
+     * DownloadListener 弹一句提示，文件根本没写出来，甚至又被自己的接收通道吞回去 ——
+     * 用户说得对：那叫「导出来个锤子」。
+     */
+    private void saveExport(String text, String name) {
+        if (text == null || text.isEmpty()) { toast("没有可导出的内容"); return; }
+        final String fn = safeName(name);
+        final String body = text;
+        MgLog.i(this, "EXPORT", "开始导出 " + fn + " 字节=" + body.length());
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fn);
+                cv.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json");
+                cv.put(android.provider.MediaStore.Downloads.RELATIVE_PATH,
+                        android.os.Environment.DIRECTORY_DOWNLOADS + "/星历");
+                cv.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+                ContentResolver cr = getContentResolver();
+                Uri uri = cr.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                if (uri == null) throw new Exception("MediaStore 返回空 Uri");
+                try (java.io.OutputStream os = cr.openOutputStream(uri)) {
+                    if (os == null) throw new Exception("打不开输出流");
+                    os.write(body.getBytes(StandardCharsets.UTF_8));
+                    os.flush();
+                }
+                cv.clear();
+                cv.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+                cr.update(uri, cv, null, null);
+                MgLog.i(this, "EXPORT", "已写入 下载/星历/" + fn);
+                toast("已导出：下载 / 星历 / " + fn);
+                notifyExport(uri, fn);
+                return;
+            } catch (Throwable t) {
+                MgLog.w(this, "EXPORT", "MediaStore 失败，改 SAF：" + t);
+            }
+        }
+        // 兜底：系统文件选择器，用户自己挑位置
+        pendingExportText = body; pendingExportName = fn;
+        try {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/json");
+            i.putExtra(Intent.EXTRA_TITLE, fn);
+            startActivityForResult(i, EXPORT_REQ);
+        } catch (Throwable t) {
+            MgLog.e(this, "EXPORT", "SAF 也起不来：" + t);
+            toast("导出失败：" + t);
+        }
+    }
+
+    /** 通知直接指向文件本身，并打上自导出标记，避免又被本 App 的 ACTION_VIEW 接住 */
+    private void notifyExport(Uri uri, String fn) {
+        try {
+            Inbox.createChannel(this);
+            Intent open = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/json");
+            open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            open.putExtra(SELF_EXPORT_FLAG, true);
+            int flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= android.app.PendingIntent.FLAG_IMMUTABLE;
+            android.app.PendingIntent pi = android.app.PendingIntent.getActivity(this, 1002, open, flags);
+            android.app.Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new android.app.Notification.Builder(this, Inbox.CHANNEL)
+                    : new android.app.Notification.Builder(this);
+            android.app.Notification n = b.setSmallIcon(android.R.drawable.stat_sys_download_done)
+                    .setContentTitle("UIGF 已导出")
+                    .setContentText(fn + " · 点开查看文件")
+                    .setAutoCancel(true).setContentIntent(pi).build();
+            ((android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(1002, n);
+        } catch (Throwable t) {
+            MgLog.w(this, "EXPORT", "通知失败（不影响文件）：" + t);
+        }
+    }
 
     private void drainToWeb() {
         if (!webReady) return;
@@ -408,9 +524,19 @@ public class MainActivity extends Activity {
                 if (launchDialog != null && launchDialog.isShowing()) launchDialog.dismiss();
                 writePending(text);
                 notifyInbox(name);
+                // 接住渲染的同时也留一份真文件，别让「导出」变成自产自销
+                saveExport(text, "接住-" + (name == null ? "uigf.json" : name));
                 backToLocal();   // 回到主页面，onPageFinished 会自动 drain 并渲染
-                toast("已直接接住导出文件，正在渲染");
+                toast("已接住并渲染，另存了一份到 下载/星历");
             });
+        }
+
+        /** 网页「导出 UIGF」：走原生写出真文件，不再用 blob 假下载 */
+        @JavascriptInterface
+        public void exportFile(String text, String name) {
+            MgLog.i(MainActivity.this, "EXPORT", "网页调用 exportFile name=" + name
+                    + " 字节=" + (text == null ? 0 : text.length()));
+            main.post(() -> saveExport(text, name));
         }
 
         private String[] parts;

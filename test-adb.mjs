@@ -131,3 +131,26 @@ console.log('✅ ADB 链路通过：三游戏官方端点 / nap 频道映射 / �
   assert.ok(!out.includes('ltuid=T2'), '不该用 ltmid_v2 覆盖已有 ltuid');
   console.log('✅ v2 登录态别名归一化：原名保留、别名补齐、不覆盖已有键');
 }
+
+// ---- 导出链路：真的写文件，且不会被自己接回去 ----
+{
+  const fs = await import('node:fs');
+  const main = fs.readFileSync('android-native/app/src/main/java/com/example/moongazer/MainActivity.java', 'utf8');
+  const recv = fs.readFileSync('android-native/app/src/main/java/com/example/moongazer/DownloadReceiver.java', 'utf8');
+  const app = fs.readFileSync('app.js', 'utf8');
+
+  assert.ok(main.includes('void exportFile(String text, String name)'), '缺 exportFile 桥');
+  assert.ok(main.includes('MediaStore.Downloads.EXTERNAL_CONTENT_URI'), '未走 MediaStore 公共下载目录');
+  assert.ok(main.includes('DIRECTORY_DOWNLOADS + "/星历"'), '导出目录不是 下载/星历');
+  assert.ok(main.includes('EXPORT_REQ'), '缺 SAF 兜底');
+  assert.ok(main.includes('SELF_EXPORT_FLAG'), '缺自导出标记');
+  assert.ok(main.includes('saveExport(text, "接住-"'), 'pushDone 未另存文件');
+  assert.ok(recv.includes('name.startsWith("星历-")'), 'DownloadReceiver 未忽略自导出文件');
+  assert.ok(app.includes('MgBridge.exportFile(txt, name)'), '网页导出未走原生桥');
+  // 网页侧在非 APK 环境仍保留 blob 下载
+  assert.ok(app.includes('URL.createObjectURL(blob)'), '浏览器/PWA 的导出被误删');
+  // 前缀必须一致，否则接收侧拦不住
+  const prefix = /EXPORT_PREFIX = "([^"]+)"/.exec(main)[1];
+  assert.equal(prefix, '星历-', '前缀与 DownloadReceiver 判定不一致');
+  console.log('✅ 导出链路：原生写文件 / SAF 兜底 / 自导出不接回 / 浏览器仍可下载');
+}

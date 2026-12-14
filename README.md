@@ -313,3 +313,17 @@ MIUI 14 会把图标裁成圆形/圆角，所以图案居中且四周留足安�
 - 同步完成写日志：`共 N 条；结构化 date=X；仍无法解析时间=Y`。
 
 ⚠️ 装好 v28 后**再点一次「开始同步」**，把完整时间拉回来；之后统计数字会变化，是因为之前排序是乱的，不是数据丢了。
+
+
+## 导出修复（v29）
+
+旧版「⬇ 导出 UIGF v4」用 `Blob` + `a[download].click()`，在 Android WebView 里**根本不会落盘**：只触发 `DownloadListener` 弹一句提示；万一走了系统下载栈，`DOWNLOAD_COMPLETE` 广播又会被 `DownloadReceiver` 当成待导入数据接回去，形成自产自销 —— 点导出等于什么都没拿到。
+
+现在：
+
+- 网页检测到 `MgBridge.exportFile` 就把 UIGF 文本交给原生壳，用 `MediaStore.Downloads` 写到公共 **下载 / 星历** 目录（Android 10+ 无需存储权限）；低版本或写入失败时退回 `ACTION_CREATE_DOCUMENT` 让用户自己挑位置。
+- 文件名统一以 `星历-` 开头。`DownloadReceiver` 见到该前缀直接跳过；导出通知点开文件时也带自导出标记，`handleIntent` 不会再把它导回应用。
+- 内嵌取数页「接住导出」的行为保留，但**同时另存一份真文件**到 下载 / 星历，既能直接渲染也能拿去备份。
+- 浏览器 / PWA 版没有原生桥，仍走原来的 blob 下载，不受影响。
+
+导出过程写 `EXPORT` 段诊断日志：文件名、字节数、MediaStore 成功或 SAF 兜底原因。

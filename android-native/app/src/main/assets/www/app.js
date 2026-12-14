@@ -609,10 +609,17 @@
   $('#btnExport').addEventListener('click', function () {
     try {
       var txt = MG.exportUigf(state.records, state.meta);
+      var name = 'UIGF-v4-' + new Date().toISOString().slice(0, 10) + '.json';
+      // APK 内：交给原生壳写出真文件（WebView 的 blob 下载不会落盘，还会被自己接住）
+      if (window.MgBridge && typeof MgBridge.exportFile === 'function') {
+        MgBridge.exportFile(txt, name);
+        return;
+      }
+      // 浏览器 / PWA：保留原来的 blob 下载
       var blob = new Blob([txt], { type: 'application/json;charset=utf-8' });
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
-      a.href = url; a.download = 'UIGF-v4-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.href = url; a.download = name;
       document.body.appendChild(a); a.click();
       setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
       toast('已导出，去「下载」目录找文件');
