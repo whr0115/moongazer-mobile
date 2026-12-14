@@ -81,3 +81,25 @@ console.log('✅ ADB 链路通过：三游戏官方端点 / nap 频道映射 / �
   assert.equal(looks('t0qEgfub6cvueAPgR5m9aQWWVciEer7v'), true, '带数字真盐被误排除(2)');
   console.log('✅ salt 形态判据：类名被挡、四类真盐保留');
 }
+
+// ---- Java 源码静态扫描：不合法字符字面量（先剥离字符串再扫） ----
+{
+  const fs = await import('node:fs');
+  const dir = 'android-native/app/src/main/java/com/example/moongazer';
+  let bad = 0;
+  for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.java'))) {
+    const t = fs.readFileSync(`${dir}/${f}`, 'utf8');
+    // 去掉双引号字符串与注释，只留下字符字面量
+    const stripped = t.replace(/"(?:\\.|[^"\\])*"/g, '""')
+                      .replace(/\/\*[\s\S]*?\*\//g, '')
+                      .replace(/\/\/[^\n]*/g, '');
+    for (const m of stripped.matchAll(/'([^'\\\n]|\\.)*'/g)) {
+      const body = m[0].slice(1, -1);
+      if (body.length > 1 && !/^\\.$/.test(body)) {
+        console.error(`❌ ${f} 可疑字符字面量 ${m[0]}`); bad++;
+      }
+    }
+  }
+  assert.equal(bad, 0, 'Java 存在不合法字符字面量');
+  console.log('✅ Java 字符字面量扫描通过');
+}

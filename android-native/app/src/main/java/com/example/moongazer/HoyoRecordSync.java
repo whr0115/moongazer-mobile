@@ -242,7 +242,7 @@ final class HoyoRecordSync {
             try {
                 if ("hk4e_cn".equals(gameBiz)) { runGenshin(); return; }
                 String miss = HoyoConfig.missing(ctx);
-                MgLog.w(ctx, "SYNC", "参数缺失检查：" + miss.replace('\n', ' | '));
+                MgLog.w(ctx, "SYNC", "参数缺失检查：" + miss.replace("\n", " | "));
                 if (!miss.isEmpty()) {
                     cb.onError("还差几项接口参数：\n" + miss
                             + "\n这些值随米游社版本变化，也是 HoYoGet 停更后失效的原因。");
