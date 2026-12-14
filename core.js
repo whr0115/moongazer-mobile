@@ -36,9 +36,35 @@
     nap: ['2', '3', '102', '103']
   };
 
+  /**
+   * 把战绩接口的结构化 date 对象（{year,month,day,hour,minute,second}）拼成 UIGF 时间串。
+   * 不转 Date、不做时区换算：字段名本身就是 UTC+8 语义，逐位拼接即可。
+   */
+  function timeFromObject(o) {
+    if (!o || typeof o !== 'object' || !Number(o.year)) return '';
+    var p = function (v, w) { var s = String(Math.max(0, Math.floor(Number(v) || 0)));
+      while (s.length < (w || 2)) s = '0' + s; return s; };
+    return p(o.year, 4) + '-' + p(o.month || 1) + '-' + p(o.day || 1) + ' '
+      + p(o.hour || 0) + ':' + p(o.minute || 0) + ':' + p(o.second || 0);
+  }
+
+  /** 兼容残缺的 JSON 时间串（旧版把对象 toString 后截断成 '{"year":2026,"month'） */
+  function timeFromBrokenJson(s) {
+    var y = /"year"\s*:\s*(\d{4})/.exec(s), mo = /"month"\s*:\s*(\d{1,2})/.exec(s);
+    if (!y) return '';
+    return timeFromObject({ year: y[1], month: mo ? mo[1] : 1, day: 1 });
+  }
+
   function normTime(t) {
     if (t === null || t === undefined) return '';
-    return String(t).replace('T', ' ').trim();
+    if (typeof t === 'object') return timeFromObject(t);
+    var s = String(t).trim();
+    if (s.charAt(0) === '{') {
+      try { var o = JSON.parse(s); if (o && typeof o === 'object') return timeFromObject(o); }
+      catch (e) { return timeFromBrokenJson(s); }
+      return timeFromBrokenJson(s);
+    }
+    return s.replace('T', ' ').trim();
   }
   function str(v) { return v === null || v === undefined ? '' : String(v); }
   function cmpId(a, b) {
@@ -337,7 +363,7 @@
 
   var api = {
     parse: parse, analyze: analyze, exportUigf: exportUigf,
-    poolKeyOf: poolKeyOf, poolLabel: poolLabel, pityCap: pityCap,
+    poolKeyOf: poolKeyOf, poolLabel: poolLabel, pityCap: pityCap, normTime: normTime,
     fmtCount: fmtCount, pct: pct, fixed: fixed, pad2: pad2,
     GAME_NAME: GAME_NAME, POOL_NAME: POOL_NAME
   };

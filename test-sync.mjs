@@ -86,3 +86,38 @@ dup.nap[0].list.push(dup.nap[0].list[0]);
 assert.equal(MG.parse(JSON.stringify(dup)).records.length, 7, '重复 id 应被去重');
 
 console.log('✅ 战绩同步映射通过：端点/DS/六频道常量 · S/A/B→5/4/3 · 时间格式 · 保底与限定判定 · 去重');
+
+// ---- 结构化 date 与残缺 JSON 时间：界面不该再出现 {"year":2026,"month ----
+{
+  assert.equal(MG.normTime({ year: 2026, month: 1, day: 21, hour: 15, minute: 29, second: 44 }),
+    '2026-01-21 15:29:44', '结构化 date 未拼成标准时间');
+  assert.equal(MG.normTime({ year: 2026, month: 12, day: 3 }),
+    '2026-12-03 00:00:00', '缺时分秒应补 0');
+  assert.equal(MG.normTime('2026-01-21 15:29:44'), '2026-01-21 15:29:44', '正常字符串被误改');
+  const broken = '{"year":2026,"month';   // 旧版 normTime 截断后的残串
+  assert.ok(!String(MG.normTime(broken)).startsWith('{'), '残缺 JSON 仍原样显示');
+  assert.equal(MG.normTime(broken), '2026-01-01 00:00:00', '残缺 JSON 未按年兜底');
+
+  // Java 侧必须改用 optJSONObject("date")，不能再 optString 后截断
+  assert.ok(sync.includes('optJSONObject("date")'), '原生侧未解析结构化 date');
+  assert.ok(sync.includes('o.put("time", dateOf(r))'), '原生侧未用 dateOf');
+  assert.ok(!sync.includes('o.put("time", normTime(r.optString("date"'), '旧的截断写法仍存在');
+
+  // 走一遍完整 parse→analyze：月度 key、时间跨度、最近五星都不该带 JSON 片段
+  const list = [
+    { id: '1', gacha_type: '1', item_id: '101', item_name: 'A', item_type: 'ITEM_TYPE_AVATAR',
+      rarity: 'S', date: { year: 2026, month: 1, day: 21, hour: 15, minute: 29, second: 44 } },
+    { id: '2', gacha_type: '2', item_id: '102', item_name: 'B', item_type: 'ITEM_TYPE_WEAPON',
+      rarity: 'A', date: { year: 2026, month: 2, day: 3, hour: 9, minute: 5, second: 1 } }
+  ].map(r => ({ ...r, time: MG.normTime(r.date),
+                 rank_type: r.rarity === 'S' ? '5' : r.rarity === 'A' ? '4' : '3' }));
+  const doc = { info: { version: 'v4.0' }, nap: [{ uid: '48090787', timezone: 8, lang: 'zh-cn', list }] };
+  const parsed = MG.parse(JSON.stringify(doc));
+  const an = MG.analyze(parsed.records);
+  assert.equal(an.first, '2026-01-21 15:29:44', 'first 时间不对');
+  assert.equal(an.last, '2026-02-03 09:05:01', 'last 时间不对');
+  assert.equal(an.months.map(m => m.key).join(','), '2026-02,2026-01', '月度 key 不对');
+  assert.ok(!JSON.stringify(an).includes('{"year"'), '分析结果里仍含 JSON 片段');
+  assert.equal(an.fiveStars[0].time, '2026-01-21 15:29:44', '最近五星时间不对');
+  console.log('✅ 结构化 date / 残缺 JSON 兜底 / 月度与时间跨度显示校验通过');
+}

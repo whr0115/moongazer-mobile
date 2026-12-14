@@ -183,6 +183,23 @@ final class HoyoRecordSync {
         return t;
     }
 
+    /**
+     * 绝区零战绩接口的 date 不是字符串，而是
+     * {"year":2026,"month":1,"day":21,"hour":15,"minute":29,"second":44}。
+     * 旧版用 optString 拿它，org.json 会把对象转成 JSON 文本，再被 normTime 截成前 19 字符，
+     * 界面上那串乱码就是这么来的，而且排序 / 月度 / 保底全废。
+     * 字段本身已是 UTC+8 语义，逐位拼接即可，不做时区换算。
+     */
+    private static String dateOf(JSONObject r) {
+        JSONObject d = r.optJSONObject("date");
+        if (d != null && d.optInt("year", 0) > 0) {
+            return String.format(java.util.Locale.CHINA, "%04d-%02d-%02d %02d:%02d:%02d",
+                    d.optInt("year", 0), d.optInt("month", 1), d.optInt("day", 1),
+                    d.optInt("hour", 0), d.optInt("minute", 0), d.optInt("second", 0));
+        }
+        return normTime(r.optString("date", r.optString("time", "")));
+    }
+
     /** 组装 UIGF v4：info.version + nap[].list */
     static String buildUigf(String gameBiz, String uid, JSONArray list) throws Exception {
         JSONObject info = new JSONObject();
@@ -206,7 +223,7 @@ final class HoyoRecordSync {
             JSONObject o = new JSONObject();
             o.put("gacha_type", r.optString("gacha_type", ""));
             o.put("item_id", r.optString("item_id", ""));
-            o.put("time", normTime(r.optString("date", r.optString("time", ""))));
+            o.put("time", dateOf(r));
             o.put("id", id);
             o.put("name", r.optString("item_name", r.optString("name", "")));
             o.put("item_type", typeOf(r.optString("item_type", "")));
@@ -268,6 +285,14 @@ final class HoyoRecordSync {
                     }
                     Thread.sleep(300);   // 别把官方接口打太急
                 }
+                int withDate = 0, badTime = 0;
+                for (int i = 0; i < all.length(); i++) {
+                    JSONObject o = all.getJSONObject(i);
+                    if (o.optJSONObject("date") != null) withDate++;
+                    if (dateOf(o).isEmpty() || dateOf(o).charAt(0) == '{') badTime++;
+                }
+                MgLog.i(ctx, "SYNC", "共 " + all.length() + " 条；结构化 date=" + withDate
+                        + "；仍无法解析时间=" + badTime);
                 String json = buildUigf(gameBiz, uid, all);
                 cb.onDone(json);
             } catch (Exception e) {
@@ -377,7 +402,7 @@ final class HoyoRecordSync {
                 JSONObject n = new JSONObject();
                 n.put("gacha_type", r.optString("gacha_type", type));
                 n.put("item_id", r.optString("item_id", ""));
-                n.put("time", r.optString("time", ""));
+                n.put("time", dateOf(r));
                 n.put("id", lastId);
                 n.put("name", r.optString("name", ""));
                 n.put("item_type", r.optString("item_type", ""));

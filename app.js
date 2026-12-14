@@ -121,14 +121,15 @@
     if (replace || !state.records.length) {
       state.records = incoming;
     } else {
-      // 合并：按 id 去重（无 id 用 时间+名称+物品ID）
-      var seen = Object.create(null), merged = [];
+      // 合并：按 id 去重（无 id 用 时间+名称+物品ID）。
+      // 后到的新数据覆盖同 id 旧记录 —— 之前坏时间记录会一直压住修好的新记录。
+      var idx = Object.create(null), merged = [];
       var all = state.records.concat(incoming);
       for (var i = 0; i < all.length; i++) {
         var r = all[i];
         var k = r.id ? 'id:' + r.id : 'raw:' + r.time + '|' + r.name + '|' + r.itemId + '|' + r.gachaType;
-        if (seen[k]) continue;
-        seen[k] = 1; merged.push(r);
+        if (idx[k] !== undefined) merged[idx[k]] = r;
+        else { idx[k] = merged.length; merged.push(r); }
       }
       merged.sort(function (a, b) { return a.time < b.time ? -1 : a.time > b.time ? 1 : (String(a.id) < String(b.id) ? -1 : 1); });
       state.records = merged;
@@ -217,7 +218,8 @@
   function renderHome() {
     var a = state.analysis;
     $('#hTotal').innerHTML = MG.fmtCount(a.total) + '<small>抽</small>';
-    $('#hRange').textContent = (a.first || '—') + '  ~  ' + (a.last || '—');
+    var d = function (x) { return x ? String(x).slice(0, 10) : '—'; };
+    $('#hRange').textContent = d(a.first) + '  ~  ' + d(a.last);
     $('#h5').textContent = MG.fmtCount(a.r5); $('#h5r').textContent = MG.fixed(a.rate5, 2) + '%';
     $('#h4').textContent = MG.fmtCount(a.r4); $('#h4r').textContent = MG.fixed(a.rate4, 1) + '%';
     $('#h3').textContent = MG.fmtCount(a.r3);
@@ -684,12 +686,25 @@
   requestHitokoto();
 
   /* ---------- 启动 ---------- */
+  /** 旧版把结构化 date 截断成 '{"year":2026,"month'，界面上会直接显示这串 JSON */
+  function sanitizeTimes() {
+    var n = 0;
+    for (var i = 0; i < state.records.length; i++) {
+      var t = state.records[i].time;
+      if (typeof t === 'string' && t.charAt(0) === '{') { state.records[i].time = MG.normTime(t); n++; }
+      else if (typeof t === 'object') { state.records[i].time = MG.normTime(t); n++; }
+    }
+    return n;
+  }
+
   store.get(function (saved) {
     if (saved && saved.records && saved.records.length) {
       state.records = saved.records;
       state.meta = saved.meta || {};
       state.theme = saved.theme || 'auto';
       state.upName = saved.upName || '';
+      var fixed = sanitizeTimes();
+      if (fixed) { save(); toast('已修复 ' + fixed + ' 条旧记录的时间显示，建议重新同步一次以恢复完整时间'); }
       rebuildGroups();
       $('#upName').value = state.upName;
     }
