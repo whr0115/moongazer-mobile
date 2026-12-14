@@ -42,7 +42,7 @@ final class HoyoRecordSync {
         salt = HoyoConfig.salt(c);
         appVersion = HoyoConfig.appVersion(c);
         deviceFp = HoyoConfig.deviceFp(c);
-        cookie = HoyoConfig.cookie(c);
+        cookie = HoyoCookie.effective(HoyoConfig.cookie(c));
     }
 
     private void progress(String s) { cb.onProgress(s); }

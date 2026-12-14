@@ -9,14 +9,8 @@ name: 构建原生 APK（可接住下载文件）
 #   B 临时：未配置 Secrets 时 CI 自动生成一个一次性 keystore，
 #           只为让大家能立刻装到手机上试；每次构建签名不同，覆盖安装会失败。
 on:
+  # 版本号不再手填：每次成功出包自动取上一个 apk-vN Release +1
   workflow_dispatch:
-    inputs:
-      version_name:
-        description: "版本名，例如 1.0"
-        default: "1.0"
-      version_code:
-        description: "版本号（整数，每次 +1）"
-        default: "1"
   # 备用触发通道：改一下 ci-trigger.txt 并 push 即可再跑一次
   push:
     paths:
@@ -31,6 +25,19 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      # 版本号规则：只有成功出过包的 Release 才算数（失败构建不发 Release，不占号）
+      - name: 计算版本号（上一个成功出包 +1）
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LAST=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '[.[].tag_name | select(startswith("apk-v")) | ltrimstr("apk-v") | (tonumber? // empty)] | max // 0')
+          VER=$((LAST + 1))
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "MG_VER=$VER" >> "$GITHUB_ENV"
+          echo "::notice::上一个成功出包 apk-v${LAST} → 本次 apk-v${VER}"
 
       - uses: actions/setup-java@v4
         with:
@@ -125,9 +132,8 @@ jobs:
           else
             echo "包名: com.example.moongazer（建议配 APP_ID 换成自己的）"
           fi
-          VN="${{ github.event.inputs.version_name || '1.0' }}"
-          VC="${{ github.event.inputs.version_code || '1' }}"
-          sed -i "s#versionCode 1#versionCode ${VC}#; s#versionName \"1.0\"#versionName \"${VN}\"#" "$G"
+          sed -i "s#versionCode 1#versionCode ${MG_VER}#; s#versionName \"1.0\"#versionName \"${MG_VER}\"#" "$G"
+          echo "包内版本: versionCode=${MG_VER} versionName=${MG_VER}"
           sed -i "s#compileSdk 34#compileSdk ${MG_SDK_PLATFORM}#; s#targetSdk 34#targetSdk ${MG_SDK_PLATFORM}#" "$G"
           grep -E 'applicationId|namespace|compileSdk|targetSdk|versionCode|versionName' "$G"
 
@@ -172,7 +178,9 @@ jobs:
             -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | grep -i -m1 'SHA256:' | awk '{print $2}')
           printf '%s\n' "$FP" > fingerprint.txt
           echo "签名完成，指纹: $FP"
+          cp moongazer-mobile.apk "moongazer-mobile-v${MG_VER}.apk"
           echo "APK 大小: $(du -h moongazer-mobile.apk | cut -f1)  SHA256: $(cat fingerprint.txt)"
+          echo "带版本号产物: moongazer-mobile-v${MG_VER}.apk"
           if [ "$MG_SIGN_MODE" = "temp" ]; then
             echo "::warning::本次为临时签名。要固定签名 / 覆盖安装，请在仓库配置 KEYSTORE_BASE64、KEYSTORE_PASSWORD、KEY_PASSWORD 三个 Secrets。"
           fi
@@ -195,7 +203,7 @@ jobs:
       - name: 上传产物
         uses: actions/upload-artifact@v4
         with:
-          name: 星历-原生APK
+          name: 星历-原生APK-v${{ steps.ver.outputs.version }}
           path: |
             android-native/moongazer-mobile.apk
             android-native/fingerprint.txt
@@ -219,7 +227,7 @@ jobs:
           sha = existing.get('sha') if isinstance(existing, dict) else None
           apk = open('android-native/moongazer-mobile.apk', 'rb').read()
           body = {
-              "message": "CI: 同步 APK 产物 (run #%s)" % os.environ.get("GITHUB_RUN_NUMBER", ""),
+              "message": "CI: 同步 APK 产物 v%s (run #%s)" % (os.environ.get("MG_VER", "?"), os.environ.get("GITHUB_RUN_NUMBER", "")),
               "content": base64.b64encode(apk).decode(),
               "branch": "main",
           }
@@ -246,9 +254,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="apk-v${GITHUB_RUN_NUMBER}"
+          TAG="apk-v${MG_VER}"
+          APK="android-native/moongazer-mobile-v${MG_VER}.apk"
           NOTES=$(cat <<EOF
-          由 GitHub Actions 自动构建（run #${GITHUB_RUN_NUMBER}）。
+          星历 APK · v${MG_VER}（由 GitHub Actions 自动构建，run #${GITHUB_RUN_NUMBER}）。
+
+          - 版本号取自上一个成功出包 +1；失败构建不占号
+          - 包内 versionName / versionCode 均为 ${MG_VER}，可在系统应用信息里核对
 
           - 签名模式：${MG_SIGN_MODE}
             - temp = CI 临时密钥，仅侧载测试，每次签名不同，覆盖安装会失败
@@ -259,8 +271,8 @@ jobs:
           EOF
           )
           gh release create "$TAG" \
-            android-native/moongazer-mobile.apk \
+            "$APK" \
             android-native/fingerprint.txt \
-            --title "星历 APK · 构建 #${GITHUB_RUN_NUMBER}" \
+            --title "星历 APK · v${MG_VER}" \
             --notes "$NOTES" \
             || echo "::warning::Release 发布失败，APK 仍可在本次 Actions 的 Artifacts 中下载"

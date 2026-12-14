@@ -293,7 +293,7 @@ final class HoyoAutoConfig {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setRequestMethod("GET");
         c.setConnectTimeout(10000); c.setReadTimeout(12000);
-        c.setRequestProperty("Cookie", cookie);
+        c.setRequestProperty("Cookie", HoyoCookie.effective(cookie));
         c.setRequestProperty("x-rpc-app_version", version);
         c.setRequestProperty("x-rpc-client_type", String.valueOf(HoyoConfig.CLIENT_TYPE));
         if (!fp.isEmpty()) c.setRequestProperty("x-rpc-device_fp", fp);

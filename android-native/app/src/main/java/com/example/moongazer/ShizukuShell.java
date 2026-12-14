@@ -54,10 +54,17 @@ final class ShizukuShell {
                 Process p = Shizuku.newProcess(cmd, null, null);
                 String out = readAll(p.getInputStream());
                 String err = readAll(p.getErrorStream());
-                try { p.waitFor(20, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+                boolean done = false;
+                try { done = p.waitFor(20, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+                int exit = -1;
+                try { exit = p.exitValue(); } catch (IllegalThreadStateException ignored) {}
                 try { p.destroy(); } catch (Throwable ignored) {}
-                if (!out.isEmpty()) cb.onOk(out);
-                else cb.onFail(err.isEmpty() ? "命令无输出" : err.trim());
+                if (!done || exit == -1) { cb.onFail("shell 超时（20 秒未退出）"); return; }
+                // 关键：用退出码判定，不能用「有没有输出」。
+                // logcat -c / pm / 部分 dumpsys 成功时 stdout 就是空的，
+                // 旧写法把它们一律判成「命令无输出」，ADB 取数第一步就挂了。
+                if (exit == 0) cb.onOk(out);
+                else cb.onFail("命令退出码=" + exit + (err.isEmpty() ? "" : "：" + err.trim()));
             } catch (Throwable t) {
                 cb.onFail("shell 执行失败：" + shortMsg(t));
             }

@@ -103,3 +103,31 @@ console.log('✅ ADB 链路通过：三游戏官方端点 / nap 频道映射 / �
   assert.equal(bad, 0, 'Java 存在不合法字符字面量');
   console.log('✅ Java 字符字面量扫描通过');
 }
+
+// ---- v2 Web 登录态归一化：追加标准别名，不删原名 ----
+{
+  const effective = (cookie) => {
+    const kv = new Map();
+    for (const part of cookie.split(';')) {
+      const s = part.trim(); if (!s) continue;
+      const i = s.indexOf('='); if (i > 0 && !kv.has(s.slice(0, i))) kv.set(s.slice(0, i), s.slice(i + 1));
+    }
+    const alias = (from, to) => { const v = kv.get(from); if (v && !kv.has(to)) kv.set(to, v); };
+    alias('cookie_token_v2', 'cookie_token'); alias('ltoken_v2', 'ltoken');
+    alias('ltmid_v2', 'ltuid'); alias('account_mid_v2', 'ltuid'); alias('account_id_v2', 'account_id');
+    return [...kv].map(([k, v]) => `${k}=${v}; `).join('').trim();
+  };
+  const raw = '_MHYUUID=u1; DEVICEFP=fp1; cookie_token_v2=CV2; account_mid_v2=M2; '
+            + 'account_id_v2=A2; ltoken_v2=L2; ltmid_v2=T2; account_id=A1; ltuid=U1; '
+            + 'MIHOYO_LOGIN_PLATFORM_LIFECYCLE_ID=x';
+  const out = effective(raw);
+  for (const k of ['cookie_token_v2=', 'ltoken_v2=', 'ltmid_v2=', 'account_id_v2=', 'DEVICEFP='])
+    assert.ok(out.includes(k), '原名被删: ' + k);
+  for (const k of ['cookie_token=CV2', 'ltoken=L2'])
+    assert.ok(out.includes(k), '缺别名: ' + k);
+  assert.ok(out.includes('account_id=A1'), '已有 account_id 被误覆盖');
+  assert.ok(!out.includes('account_id=A2'), '不该用 account_id_v2 覆盖已有 account_id');
+  assert.ok(out.includes('ltuid=U1'), '已有 ltuid 被覆盖');
+  assert.ok(!out.includes('ltuid=T2'), '不该用 ltmid_v2 覆盖已有 ltuid');
+  console.log('✅ v2 登录态别名归一化：原名保留、别名补齐、不覆盖已有键');
+}

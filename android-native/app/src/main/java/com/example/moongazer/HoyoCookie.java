@@ -58,6 +58,37 @@ final class HoyoCookie {
         return sb.toString().trim();
     }
 
+    /**
+     * v2 登录态归一化：米游社现在的 Web 登录发的是 cookie_token_v2 / ltoken_v2 /
+     * ltmid_v2 / account_id_v2 这一套，而 getUserGameRolesByCookie 等老接口认的是
+     * cookie_token / ltoken / ltuid / account_id。
+     * 这里追加标准别名（不删原名），让两种接口都能吃同一份 Cookie。
+     */
+    static String effective(String cookie) {
+        if (cookie == null || cookie.isEmpty()) return "";
+        java.util.LinkedHashMap<String, String> kv = new java.util.LinkedHashMap<>();
+        for (String part : cookie.split(";")) {
+            String s = part.trim();
+            if (s.isEmpty()) continue;
+            int i = s.indexOf('=');
+            if (i > 0) kv.putIfAbsent(s.substring(0, i), s.substring(i + 1));
+        }
+        alias(kv, "cookie_token_v2", "cookie_token");
+        alias(kv, "ltoken_v2", "ltoken");
+        alias(kv, "ltmid_v2", "ltuid");
+        alias(kv, "account_mid_v2", "ltuid");
+        alias(kv, "account_id_v2", "account_id");
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<String, String> e : kv.entrySet())
+            sb.append(e.getKey()).append('=').append(e.getValue()).append("; ");
+        return sb.toString().trim();
+    }
+
+    private static void alias(java.util.LinkedHashMap<String, String> kv, String from, String to) {
+        String v = kv.get(from);
+        if (v != null && !v.isEmpty() && !kv.containsKey(to)) kv.put(to, v);
+    }
+
     static String deviceFp(String cookie) {
         if (cookie == null) return "";
         for (String part : cookie.split(";")) {

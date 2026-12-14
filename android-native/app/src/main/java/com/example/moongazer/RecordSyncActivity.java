@@ -123,11 +123,13 @@ public class RecordSyncActivity extends Activity {
         root.addView(label("📡 米游社一键同步 · 诊断", 17, 0xFFEEF1F8));
         TextView tip = label(
                 "ADB / Shizuku 权限就绪后，登录米游社 → 读取登录态 → ① 申请授权 → ② 自动获取参数 → 开始同步。"
-                + "这几个按钮现在每一步都写日志：点了哪个、shell 命令结果、Cookie 里有哪些 key、"
+                + "每个按钮都写日志：点了哪个、shell 退出码、Cookie 里有哪些 key、"
                 + "扫到几个 salt 候选、每个候选的 retcode、最终落盘了什么。\n\n" +
-                "一次失败就点「📋 诊断日志」→「复制全部」发出来，不用再一遍遍登录试。"
-                + "日志只存本机、自动脱敏（token 值一律不写），不上传第三方。\n\n" +
-                "⚠️ 别再重复登米游社：Web 登录页通常不发 stoken，再登几次也拿不到，反而容易触发风控。",
+                "已登录就不会再打开登录页（之前会跳到官网「下载APP」宣传页，压根没有登录表单）。"
+                + "v2 登录态（cookie_token_v2 / ltoken_v2 等）现在会自动补标准别名给老接口用；"
+                + "绝区零可直接开始同步，只有原神仍需要 stoken。\n\n" +
+                "一次失败点「📋 诊断日志」→「复制全部」发出来即可。日志只存本机、自动脱敏、不上传。",
+
                 11.5f, 0xFFA3ACC2);
         root.addView(tip);
 
@@ -235,15 +237,19 @@ public class RecordSyncActivity extends Activity {
             }
             // 刚登录完直接点同步也别丢：把最新 Cookie 落进配置
             etCookie.setText(ck);
-            if (!HoyoCookie.hasStoken(ck)) {
-                // 关键：Web 登录页本来就不发 stoken，再登几次也拿不到。
-                // 直接拦住，避免用户一天登四五遍触发米哈游风控。
-                MgLog.w(this, "SYNC", "拦下同步：有 Web 登录态但无 stoken；keys=[" + MgLog.cookieKeys(ck) + "]");
-                setStatus("已读到 Web 登录态，但没有 stoken —— 米游社 Web 登录页本来就不发这个，"
-                        + "再登几次也一样，别再重复登录了（会触发风控）。"
-                        + "请直接用「📡 抓抽卡链接取全量记录」，那条不需要 stoken / Cookie / salt。", 0xFFFF8C8C);
-                toast("缺 stoken，请改走 ADB 取数");
+            // 只有原神走 genAuthKey，才硬性要 stoken。
+            // 绝区零战绩接口用 v2 Web 登录态（已归一化别名）即可，之前一刀切把绝区零也拦了。
+            if ("hk4e_cn".equals(selectedGame) && !HoyoCookie.hasStoken(ck)) {
+                MgLog.w(this, "SYNC", "原神需 stoken 但只拿到 v2 登录态；keys=[" + MgLog.cookieKeys(ck) + "]");
+                setStatus("原神一键同步要 stoken，而米游社 Web 登录页只发 v2 登录态，再登几次也拿不到。"
+                        + "原神请点「📡 抓抽卡链接取全量记录」，或改选绝区零试战绩接口。", 0xFFFF8C8C);
+                toast("原神缺 stoken，请改走 ADB 取数");
                 return;
+            }
+            if (!HoyoCookie.hasStoken(ck)) {
+                MgLog.i(this, "SYNC", "用 v2 登录态（已归一化别名）尝试 " + selectedGame
+                        + "；keys=[" + MgLog.cookieKeys(ck) + "]");
+                setStatus("用 v2 Web 登录态尝试（已补标准别名），每个接口 retcode 都会记进诊断日志。", 0xFFF5C96B);
             }
             MgLog.i(this, "SYNC", "开始同步 game=" + selectedGame + " keys=[" + MgLog.cookieKeys(ck) + "]");
             setStatus("准备同步…", 0xFFF5C96B);
@@ -362,10 +368,30 @@ public class RecordSyncActivity extends Activity {
                 .show();
     }
 
-    /** 整屏登录：WebView 占满剩余高度，页面自己能滚，不会被下面的控件裁掉 */
-    @SuppressLint("SetJavaScriptEnabled")
+    /** 已有登录态就别再打开落地页：www.miyoushe.com 是「下载APP v2.120.0」宣传页，压根没有登录表单 */
     private void openLoginDialog() {
         if (loginDialog != null && loginDialog.isShowing()) return;
+        String existing = HoyoCookie.read();
+        if (HoyoCookie.hasLoginToken(existing)) {
+            MgLog.i(this, "LOGIN", "已有登录态，不重开登录页；keys=[" + MgLog.cookieKeys(existing) + "]");
+            new AlertDialog.Builder(this)
+                    .setTitle("已登录，别再登了")
+                    .setMessage("当前 Cookie 已有 " + HoyoCookie.describe(existing)
+                            + "。\n\n之前点「登录米游社」打开的是 www.miyoushe.com 官网下载页（图里那个「下载APP v2.120.0」），"
+                            + "不是登录页，所以点进去当然登不上。\n\n"
+                            + "现在可直接点「开始同步」用 v2 登录态试；参数不对点「② 自动获取参数」。"
+                            + "重复登录只会触发风控。")
+                    .setPositiveButton("仍要重新登录", (d, w) -> openLoginPage(HoyoConfig.LOGIN_URL))
+                    .setNegativeButton("关闭", null)
+                    .show();
+            return;
+        }
+        openLoginPage(HoyoConfig.LOGIN_URL);
+    }
+
+    /** 整屏登录：WebView 占满剩余高度，页面自己能滚，不会被下面的控件裁掉 */
+    @SuppressLint("SetJavaScriptEnabled")
+    private void openLoginPage(String target) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackgroundColor(0xFF0F1117);
@@ -446,10 +472,7 @@ public class RecordSyncActivity extends Activity {
         });
         loginDialog = d;
         d.show();
-        // 已有登录态就别再强制跳登录路由（#/login 每次都会渲染登录表单，看着像"又要重新登录"）
         String ck = HoyoCookie.read();
-        String target = HoyoCookie.hasLoginToken(ck)
-                ? "https://www.miyoushe.com/" : HoyoConfig.LOGIN_URL;
         MgLog.i(this, "LOGIN", "打开整页登录；Cookie keys=[" + MgLog.cookieKeys(ck)
                 + "] " + HoyoCookie.describe(ck) + " → " + target);
         loginWeb.loadUrl(target);

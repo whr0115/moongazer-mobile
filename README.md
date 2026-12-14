@@ -275,3 +275,20 @@ python3 build-single.py   # 改完源码后重新生成单文件版
 - Android 8+ 自适应：`mipmap-anydpi-v26/ic_launcher.xml`，前景 `ic_launcher_foreground.png`，背景色 `values/colors.xml`
 
 MIUI 14 会把图标裁成圆形/圆角，所以图案居中且四周留足安全区；maskable 与自适应前景分别缩到 82% / 62%。换配色或重生成：`python3 make-icons.py design/source.png`。
+
+
+## 版本号
+
+每次**成功出包**自动 +1（失败构建不占号），由 CI 读取上一个 `apk-vN` Release 计算：
+
+- Release tag / 标题：`apk-vN` / `星历 APK · vN`
+- APK 文件名：`moongazer-mobile-vN.apk`
+- 包内 `versionName` / `versionCode`：均为 `N`，可在系统「应用信息」里核对
+- `dist/moongazer-mobile.apk` 始终指向最新一版，方便直链取包
+
+## 诊断日志排错实录（v26 日志 → v27 修复）
+
+- `logcat -c` 成功但 stdout 为空，被旧判定当成「命令无输出」→ ADB 取数第一步就挂。改为**按退出码判定**，允许空输出。
+- 已有登录态时打开 `www.miyoushe.com`，实际是「下载APP v2.120.0」宣传页，没有登录表单 → 现在已登录就不再打开登录页。
+- Web 登录发的是 `cookie_token_v2`/`ltoken_v2`/`ltmid_v2`/`account_id_v2` 一整套 v2 态，老接口认的是 `cookie_token`/`ltoken`/`ltuid`/`account_id` → 请求侧自动补标准别名。
+- 只有原神 `genAuthKey` 硬性要 stoken，之前一刀切把**绝区零**也拦了 → 现在绝区零直接用 v2 态跑，让接口 retcode 说话。
